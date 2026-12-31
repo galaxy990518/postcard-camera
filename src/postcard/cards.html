@@ -1,0 +1,20 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><link rel="icon" href="data:,"><title>明信片測試</title><body>
+<script type="module">
+// 測試頁：window.__card({ theme, message, src, crop }) 畫一張並回傳 PNG
+import { drawPostcard, loadFonts } from './index.js'
+const cv = document.createElement('canvas'); document.body.append(cv)
+const paint = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c }
+const FAKE = {
+  bright: () => paint(2400, 1600, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#f6f3ec'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = '#ecebe6'; c.beginPath(); c.ellipse(w / 2, h, w * 0.7, h * 0.35, 0, 0, 7); c.fill() }),
+  dark: () => paint(2400, 1600, (c, w, h) => { c.fillStyle = '#05060d'; c.fillRect(0, 0, w, h); for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(255,${200 + (i % 50)},150,${0.2 + (i % 7) / 9})`; c.fillRect((i * 977) % w, h * 0.55 + ((i * 331) % (h * 0.4)), 8, 12) } }),
+  tall: () => paint(1200, 2100, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#2f7fd6'); g.addColorStop(0.5, '#bfe3f5'); g.addColorStop(0.5, '#3f8a4a'); g.addColorStop(1, '#1d4d2a'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = '#e8492e'; c.beginPath(); c.arc(w / 2, h * 0.48, 220, 0, 7); c.fill(); c.strokeStyle = '#fff8'; c.lineWidth = 6; for (let i = 0; i <= 12; i++) { c.strokeRect((w * i) / 12, 0, 0, h); c.strokeRect(0, (h * i) / 21, w, 0) } }),
+}
+const cover = (w, h) => { const a = 2.76 / 1.79; return w / h > a ? { x: (1 - (h * a) / w) / 2, y: 0, w: (h * a) / w, h: 1 } : { x: 0, y: (1 - w / a / h) / 2, w: 1, h: w / a / h } }
+window.__card = async ({ theme, message = '', src }) => {
+  let photo = FAKE[src]?.(); if (!photo) { const i = new Image(); i.src = src; await i.decode(); photo = await createImageBitmap(i) }
+  await loadFonts(message); const t = performance.now(); drawPostcard(cv, { photo, crop: cover(photo.width, photo.height), theme, message, date: '2026.12.31' }); const a = performance.now(); drawPostcard(cv, { photo, crop: cover(photo.width, photo.height), theme, message: message + '。', date: '2026.12.31' }); const b = performance.now()
+  drawPostcard(cv, { photo, crop: cover(photo.width, photo.height), theme, message, date: '2026.12.31' })
+  return { png: cv.toDataURL('image/png').split(',')[1], first: Math.round(a - t), again: Math.round(b - a) }
+}
+window.__ready = true
+</script></body></html>

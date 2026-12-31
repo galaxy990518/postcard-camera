@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>介面測試</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}#app canvas{display:block}#fake{position:fixed;display:none}</style>
+<div id="app"></div><img id="fake" alt=""><div id="ui"></div>
+<script type="module">
+// 測試頁：真的背景＋介面，相機和明信片用平面圖代替。?theme=&mode=
+import * as THREE from 'three'
+import { createWorld } from '../world/index.js'
+import { createPostcardUI, drawPostcard, loadFonts } from './index.js'
+const q = new URLSearchParams(location.search), calls = (window.__calls = []), log = (k) => (...a) => calls.push([k, ...a])
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); document.querySelector('#app').append(renderer.domElement)
+const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 200)
+const world = createWorld({ renderer, scene, camera: eye, onTheme: (id) => window.__theme(id), onMake: log('onMake') })
+const ui = createPostcardUI(Object.fromEntries(['onZoom', 'onShoot', 'onRepick', 'onMessage', 'onSave', 'onAgain', 'onHome'].map((k) => [k, log(k)])))
+let time = 0; const run = (s) => { for (let i = 0; i < s * 60; i++) { time += 1 / 60; world.update(1 / 60, time) } world.render() }
+const size = () => { renderer.setSize(innerWidth, innerHeight); eye.aspect = innerWidth / innerHeight; eye.fov = eye.aspect < 1 ? 48 : 28; eye.position.z = eye.aspect < 1 ? 11 : 9; eye.updateProjectionMatrix(); world.resize(innerWidth, innerHeight) }
+window.__theme = (id) => { world.setTheme(id); ui.setTheme(id); run(1.3) }
+const fake = document.querySelector('#fake'), cv = document.createElement('canvas')
+window.__mode = async (m, id) => {
+  world.setMode(m); ui.setMode(m); await loadFonts(''); drawPostcard(cv, { theme: id, date: '2026.12.31' }); fake.src = cv.toDataURL('image/jpeg'); await fake.decode()
+  const tall = innerWidth < innerHeight, w = tall ? Math.min(innerWidth * 0.86, (innerHeight * 0.4) / 0.75) : Math.min(innerWidth * 0.5, innerHeight * 1.05); fake.style.cssText = m === 'result' || m === 'frame' ? `display:block;width:${w}px;` + (tall ? `left:${(innerWidth - w) / 2}px;top:9%` : `right:5%;top:${(innerHeight - w * 0.75) / 2}px`) : ''
+  run(2)
+}
+size(); window.__theme(q.get('theme') ?? 'orchard'); window.__ui = ui; window.__run = run; window.__ready = true
+</script></html>

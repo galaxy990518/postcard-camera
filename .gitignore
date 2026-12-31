@@ -1,0 +1,5 @@
+node_modules/
+dist/
+輸出/
+.env*
+*.log

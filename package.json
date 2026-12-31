@@ -1,0 +1,1 @@
+{"name":"postcard-camera","private":true,"type":"module","scripts":{"dev":"vite","build":"vite build","shot":"node scripts/shot.mjs"},"dependencies":{"@fontsource/archivo-black":"^6.0.1","@fontsource/lxgw-wenkai-tc":"^6.0.1","three":"^0.188.0"},"devDependencies":{"playwright-core":"^1.66.1","vite":"^8.4.6"}}
