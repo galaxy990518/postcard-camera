@@ -131,15 +131,16 @@ export function start(opts = {}) {
     governor = createGovernor(quality, q.get('quality') ?? 'high'); governor.rest(5)
     // 先把畫面準備好，再開場：相機轉著飛進來，花從鏡頭裡竄出來
     mark('建好'); step(1 / 60)
-    renderer.compileAsync(scene, eye).catch(() => {}).then(open)
+    cam.precompile(renderer, scene, eye).catch(() => {}).then(open)
   }
   function open() {
-    mark('編譯好'); world.render(); mark('第一張'); cam.warm?.(renderer, scene, eye); mark('暖身')
+    mark('編譯好'); cam.warm(renderer, scene, eye); mark('暖身'); world.render(); mark('第一張')
     if (view === 'hero' && !q.has('still')) { flow.intro(); plants.grow?.() }
     document.querySelector('#load')?.classList.add('done'); setTimeout(() => { document.querySelector('#load')?.remove(); hint.show() }, 2600)
     let warmed = false
     renderer.setAnimationLoop((ms) => {
-      const gap = last ? ms - last : 16; last = ms; step(Math.min(0.05, gap / 1000)); world.render(); governor.frame(gap); window.__ready = true
+      const gap = last ? ms - last : 16; last = ms; if (flow.covered) return // 相簿蓋住整面，不用畫
+      step(Math.min(0.05, gap / 1000)); world.render(); governor.frame(gap); window.__ready = true
       if (!warmed && time > 3.5) { warmed = true; world.warm?.() }
     })
   }

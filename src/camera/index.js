@@ -78,6 +78,11 @@ export function createCamera({ renderer }) {
   // 載入時先把平常藏著的東西畫一次，第一次按快門、取景、印出才不會停下來編譯。
   // 做過之後，閃光燈沒亮時就整盞拿掉，全場景每個像素少算一盞燈
   let warmed = false
+  // 閃光燈亮和不亮是兩套著色器，先一起送去編譯（不卡畫面），等好了再 warm()
+  function precompile(renderer, scene, eye) {
+    light.visible = true; renderer.compile(scene, eye); light.visible = false
+    return renderer.compileAsync(scene, eye)
+  }
   function warm(renderer, scene, eye) {
     const saved = []
     for (const root of [group, printer.card]) root.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = o.material?.type === 'MeshBasicMaterial' && !o.material.map ? o.visible : true; /* 點擊範圍維持看不見 */ o.frustumCulled = false })
@@ -101,7 +106,7 @@ export function createCamera({ renderer }) {
     setViewfinder: view.set, getCrop: view.getCrop, getZoom: view.getZoom,
     setZoom(z) { play.spinWheel(view.setZoom(z)) },
     setMode: play.setMode,
-    setQuality, warm,
+    setQuality, precompile, warm,
     getQuality: () => quality,
     setTheme(id) {
       const t = THEMES[id]; if (!t) return

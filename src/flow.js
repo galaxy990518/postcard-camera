@@ -30,7 +30,8 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
     onMessage: (t) => { message = t; redraw(true) }, onSave: save, onAgain: () => go('frame'),
   })
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}` }
-  const album = createAlbum({})
+  let covered = false
+  const album = createAlbum({ onOpen: () => { covered = true }, onClose: () => { covered = false } })
   // 印好就先收進相簿，改字後重存同一張
   let keepTimer = 0
   async function keep() {
@@ -105,6 +106,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   const chase = (a, b, k) => { for (let i = 0; i < 7; i++) a[i] += (b[i] - a[i]) * k }
   return {
     pick, open, shoot, save, go, get mode() { return mode }, get canvas() { return canvas },
+    get covered() { return covered },
     // 開場：從下方轉著飛進來
     intro() { cur.splice(0, 7, 0.6, -5.2, -1.5, 0.9, -0.42 - Math.PI * 1.6, 0.35, 0.55); age = 0 },
     say(t) { message = t; return redraw(true) },
