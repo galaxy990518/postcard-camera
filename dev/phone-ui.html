@@ -47,11 +47,12 @@
 <body>
 <script type="module">
 import { createPhoneUI } from '/src/phone/ui.js'
+import { songs } from '/src/phone/ui/arcade.js'
 
 const q = new URLSearchParams(location.search)
 const models = { a: '甲　銀色未來機', b: '乙　透明果凍機', c: '丙　銀粉辣妹機' }
 const skin = q.get('skin') || 'a'
-const ui = createPhoneUI({ skin })
+const ui = createPhoneUI({ skin, storage:q.has('live')?undefined:null })
 await ui.ready
 const photos = []
 for (const url of ['/icons/icon-512.png', '/share.jpg']) {
@@ -66,7 +67,95 @@ const size = c => c.width / 6 + ' × ' + c.height / 6
 window.__screen = ui
 window.__info = () => ({ skin, main: size(ui.main), outer: size(ui.outer), state: ui.state })
 
-if (!q.has('live') && !q.has('classic')) {
+if(q.has('sheet')) {
+  // 交圖用獨立記憶體，推進測試日期以呈現三階成長，不碰正式的點數或養成紀錄。
+  const page=q.get('sheet')
+  const [title,sub]={
+    pets:['住在手機裡','啵頻　／　橘汽　／　絨朵'],
+    games:['口袋遊樂場','過關拿點數　·　5P 換一份點心'],
+    surprise:['今天有你的信','元旦煙火　·　小小來電　·　每日一籤'],
+  }[page]
+  document.body.style.setProperty('--lit','#7ae4ff')
+  document.body.innerHTML='<main class="apps"><header><b>LCD / 12</b><h1>'+title+'</h1><span>'+sub+'</span></header><section></section></main>'
+  const sheet=document.querySelector('section')
+  let demo
+  function model(id,day=2) {
+    demo?.dispose()
+    demo=createPhoneUI({skin:id,storage:null})
+    demo.setState('idle',{now:new Date(2027,0,day,10,28)})
+    demo.update(.2)
+  }
+  function snap(title,slot='main') {
+    const src=demo[slot],c=document.createElement('canvas')
+    c.width=src.width; c.height=src.height
+    c.style.width=c.width/2+'px'
+    c.style.imageRendering='auto'
+    c.getContext('2d',{willReadFrequently:true}).drawImage(src,0,0)
+    const fig=document.createElement('figure')
+    fig.innerHTML='<figcaption><span>'+String(sheet.children.length+1).padStart(2,'0')+'</span>'+title+'</figcaption>'
+    fig.append(c)
+    sheet.append(fig)
+  }
+  const press=(keys,dt=.2)=>{
+    for(const k of keys.split(' '))demo.key(k)
+    demo.update(dt)
+  }
+  if(page==='pets') {
+    for(const [id,name] of [['a','啵頻'],['b','橘汽'],['c','絨朵']]) {
+      model(id)
+      snap(name+'　待機')
+      press('down',1.6)
+      snap('初見　一起散步')
+      demo.setState('pet',{now:new Date(2027,0,4)})
+      press(id==='a'?'right ok':id==='b'?'ok':'down ok',.4)
+      snap({a:'長翼　翻個星圈',b:'抽葉　吃點心',c:'綁帶　哄睡'}[id])
+      demo.setState('pet',{now:new Date(2027,0,9)})
+      demo.update(3)
+      if(id==='c')press('5 5')
+      snap({a:'星環　接收訊號',b:'氣泡　果香四溢',c:'花心　害羞'}[id])
+    }
+  } else if(page==='games') {
+    model('a')
+    press('ok 8 ok');snap('遊戲清單')
+    press('ok');snap('貪食蛇')
+    press('6',.28)
+    for(let i=0;i<3;i++)demo.update(.28)
+    press('2',.28);snap('吃到一分')
+    press('softR down ok');snap('四首原創曲')
+    model('c')
+    press('ok 8 ok down ok ok');snap('對準判定線')
+    press('ok',1.42);snap('音符落下')
+    let time=1.42
+    for(const [i,n] of songs[0].notes.entries()) {
+      demo.update(n.at-time)
+      press(String(4+n.lane),.08)
+      time=n.at+.08
+      if(i===4)snap('連擊判定')
+    }
+    demo.update(2);snap('演奏評分')
+    model('b')
+    press('ok 8 ok up ok');snap('限時三十秒')
+    press('ok',1.38);snap('接星星')
+    press('right');snap('移動接星')
+    demo.update(30);snap('本局與最佳成績')
+  } else {
+    for(const id of 'abc') {
+      model(id,1)
+      demo.update(.6);snap('元旦煙火　'+id.toUpperCase())
+    }
+    demo.update(8.5);snap('偷看時間','outer')
+    demo.update(9);snap('絨朵來信')
+    press('softR',32.5);snap('絨朵來電')
+    press('softL');snap('接聽　第一句')
+    press('ok');snap('第二句')
+    press('ok');snap('第三句')
+    for(const [i,id] of [...'abc'].entries()) {
+      model(id,3+i)
+      press('down right down ok');snap('每日幸運籤　1 / '+(3+i))
+    }
+  }
+  demo.dispose()
+} else if (!q.has('live') && !q.has('classic')) {
   // 第十一輪交件，1600 × 1670。走實際按鍵路徑，畫面停在轉場結束之後。
   const now = q.has('now') ? new Date(q.get('now')) : new Date(2001,11,31,10,28)
   document.body.style.setProperty('--lit',{a:'#80ddff',b:'#ffab45',c:'#ff74b6'}[skin])
@@ -147,6 +236,7 @@ if (!q.has('live') && !q.has('classic')) {
     ui.outer.style.width = ui.outer.width / 2 + 'px'
   }
   buttons(models, id => { ui.setSkin(id); resize() })
+  buttons({open:'開蓋',close:'闔蓋',shake:'搖一搖'},ui.poke)
   buttons({idle:'待機',menu:'選單',call:'來電',album:'相簿',empty:'空相簿'},s=>{
     show(s==='empty'?'album':s,{ photos:s==='empty'?[]:photos })
   })
@@ -161,6 +251,7 @@ if (!q.has('live') && !q.has('classic')) {
     if (name==='photo') input.click()
   }
   ui.onSound=type=>{status.textContent='聲音事件　'+type}
+  ui.onEvent=type=>{status.textContent='互動事件　'+type}
   let start
   ui.main.onpointerdown=e=>{
     if (!e.isPrimary) return

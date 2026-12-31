@@ -1,9 +1,12 @@
 import { icon, sparkle } from './art.js'
 import { actions, mail, tracks, pad } from './content.js'
 import { cols, rows } from './snake.js'
+import { drawList, drawRound } from './playfield.js'
+import { songs, games } from './arcade.js'
+import { drawCompanion } from './companion.js'
 
-export const listSizes = { mail: mail.length, music: tracks.length, settings: actions.length }
-export const listTop = state => state === 'music' ? 34 : 39
+export const listSizes = { mail: mail.length, music: tracks.length, settings: actions.length, games:games.length, songs:songs.length }
+export const listTop = state => state === 'music' || state==='songs' ? 34 : 39
 export const rowSize = (h, state) => Math.floor((h - 20 - listTop(state)) / listSizes[state])
 export const dialTop = 36
 export const dialStep = h => Math.floor((h - 20 - dialTop - 20) / 4)
@@ -140,5 +143,8 @@ export function drawApp(p,t,s,d,f) {
     case 'phone': return phoneBook(p,t,s)
     case 'calendar': return month(p,t,d,s.offset)
     case 'game': return snake(p,t,s.game)
+    case 'games': case 'songs': return drawList(p,t,s,listTop(s.state),rowSize(p.h,s.state))
+    case 'rhythm': case 'stars': return drawRound(p,t,s)
+    default: return drawCompanion(p,t,s,d,f)
   }
 }

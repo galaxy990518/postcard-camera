@@ -3,6 +3,7 @@ import { createCharm } from './engine/charm.js'
 import { createWarmup, idle } from './engine/warmup.js'
 import { createControls, createHinge } from './engine/controls.js'
 import { createTargets } from './engine/targets.js'
+import { createEffects } from './engine/effects.js'
 
 const MODELS = ['a', 'b', 'c'], LEVELS = ['high', 'mid', 'low']
 const EXIT = 0.21, ENTER = 0.32
@@ -13,6 +14,7 @@ const EXIT = 0.21, ENTER = 0.32
 export function createPhone({ renderer, model = 'c', quality = 'high', box = false, toneFor, active = () => true, calm = () => true, preload = true }) {
   const group = new THREE.Group(), lights = new THREE.Group(), backdrop = new THREE.Group()
   const hinge = createHinge(), cache = new Map()
+  const effects = createEffects(group, renderer)
   const warmup = renderer?.compileAsync && !box ? createWarmup(renderer, toneFor, () => previous ?? current) : null
   let epoch = 0, preloaded = false
   const textures = { main: null, outer: null }
@@ -70,6 +72,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
   }
 
   function show(unit) {
+    effects.reset()
     group.add(unit.root)
     lights.add(unit.model.lights)
     backdrop.add(unit.model.backdrop)
@@ -78,13 +81,14 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
 
   function build(id, createModel, extension = { value: 0, goal: 0, speed: 0 }) {
     const model = createModel({ renderer, quality, id })
-    const root = new THREE.Group()
-    root.add(model.group)
+    const root = new THREE.Group(), motion = new THREE.Group()
+    root.add(motion)
+    motion.add(model.group)
     const controls = createControls(model, extension, id)
     const targets = createTargets(model)
     const charm = createCharm(model, id, quality)
     const maps = { main: model.screens.main.material.map, outer: model.screens.outer.material.map }
-    const unit = { id, model, root, createModel, controls, targets, charm, maps, extension }
+    const unit = { id, model, root, motion, createModel, controls, targets, charm, maps, extension }
     cache.set(id, unit)
     for (const slot in textures) if (textures[slot]) paint(slot, textures[slot].texture, unit)
     model.pose(hinge.openness)
@@ -111,6 +115,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
         if (warmup && current) unit.preparing = warmup.prepare(unit, () => epoch === version, () => quiet(id, version))
       }
     }
+    await effects.ready
     await unit.preparing
     if (version === epoch) return unit
   }
@@ -233,6 +238,9 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     get antennaExtension() { return THREE.MathUtils.clamp(current?.extension.value ?? 0, 0, 1) },
     get openness() { return hinge.openness },
     get opening() { return hinge.opening },
+    burst(kind, { power = 1 } = {}) { effects.burst(current, hinge.openness, kind, power) },
+    ring(yes) { effects.ring(yes) },
+    shake(power = 1) { effects.shake(current, hinge.openness, power) },
     setOpenness(k) { hinge.pose(k) }, // 定格測試用
     setOpen(yes) {
       if (disposed || !hinge.setOpen(yes)) return
@@ -291,17 +299,19 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
       lastUnit = null
       time = now
       if (elapsed !== Infinity) transition(dt)
-      hinge.update(Math.min(dt, 1), current?.charm)
+      const snappedOpen = hinge.update(Math.min(dt, 1), current?.charm)
       if (!current) return
       current.model.pose(hinge.openness)
       current.controls.update(Math.min(dt, 0.1))
       current.model.update?.(dt, time)
+      effects.update(dt, current, hinge.openness, snappedOpen)
       current.charm.update(dt, elapsed !== Infinity)
     },
     dispose() {
       if (disposed) return
       disposed = true
       clearModels()
+      effects.dispose()
       warmup?.dispose()
       for (const slot in textures) {
         if (textures[slot]?.owned) textures[slot].texture.dispose()

@@ -12,6 +12,6 @@ export const tracks = [
   ['晚安貓', [[587,.32],[440,.18],[554,.21],[659,.42],[494,.18],[392,.37],[415,.15],[494,.21],[554,.35],[330,.16],[440,.53]]],
 ]
 
-export const apps = ['camera','album','mail','phone','deco','music','calendar','game','settings']
+export const apps = ['camera','album','mail','phone','deco','music','calendar','games','settings']
 export const actions = ['按鍵音','換桌布','原始桌布']
 export const pad = n => String(n).padStart(2,'0')

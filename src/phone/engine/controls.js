@@ -130,10 +130,12 @@ export function createHinge() {
     update(dt, charm) {
       if (held || still || (k === goal && !v)) return
       const steps = Math.ceil(dt * 240), dir = goal ? 1 : -1
+      let snappedOpen = false
       for (let i = 0; i < steps; i++) {
         v += dir * (bounces ? 30 : 26) * dt / steps
         k += v * dt / steps
         if ((k - goal) * dir >= 0 && v * dir > 0) {
+          if (goal && !bounces) snappedOpen = true
           k = goal
           v *= -0.34
           if (++bounces > 2 || Math.abs(v) < 0.35) { v = 0; break }
@@ -143,6 +145,7 @@ export function createHinge() {
           v *= -0.34
         }
       }
+      return snappedOpen
     },
   }
 }

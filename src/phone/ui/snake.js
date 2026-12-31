@@ -2,9 +2,9 @@ const vectors = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] }
 const recordKey = 'postcard-camera:snake:best'
 export const cols = 16, rows = 12
 
-export function createSnake() {
+export function createSnake(storage) {
   let best = 0
-  try { best = Number(localStorage.getItem(recordKey)) || 0 } catch { /* 無痕模式只記本次 */ }
+  try { best = Number(storage?.getItem(recordKey)) || 0 } catch { /* 無痕模式只記本次 */ }
   const game = { best }
   function reset() {
     Object.assign(game, {
@@ -51,7 +51,7 @@ export function createSnake() {
       game.score++
       if (game.score > game.best) {
         game.best = game.score
-        try { localStorage.setItem(recordKey, String(game.best)) } catch { /* 保留記憶體中的紀錄 */ }
+        try { storage?.setItem(recordKey, String(game.best)) } catch { /* 保留記憶體中的紀錄 */ }
       }
       score(game.score)
       const free = []

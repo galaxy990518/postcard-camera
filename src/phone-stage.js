@@ -11,6 +11,7 @@ const VIEWS = { a: [[0.1, -0.42, -0.16], [0.02, -0.26, -0.08]], b: [[0.1, 0.42, 
 const CODES = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'end', Backspace: 'clr' }
 const TOUCH = matchMedia('(pointer: coarse)').matches // 手機、平板：不預載另外兩支，模型用中等
 const fitted = (q) => (TOUCH && q === 'high' ? 'mid' : q)
+const FAST = new Set(['game', 'rhythm', 'stars'])
 const KEEP = 'postcard-phone', { lerp, clamp } = THREE.MathUtils
 
 export const CSS = `
@@ -44,11 +45,21 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   const ui = createPhoneUI({ skin: phone.modelId }); await ui.ready; ui.setState('idle', { now })
   // 鍵會馬上沉下去，但放開手指或按滿 0.16 秒才算數：手指其實是要滑動轉手機時，不會誤按
   const buzz = (ms) => { if (TOUCH) navigator.vibrate?.(ms) }
-  phone.onKey = (k) => { buzz(8); if (held) { held.key = k; held.wait = TOUCH && ui.state !== 'game' ? 0.16 : 0.05 } else ui.key(k) }
+  phone.onKey = (k) => { buzz(8); if (held && !FAST.has(ui.state)) { held.key = k; held.wait = TOUCH ? 0.16 : 0.05 } else { if (held) held.key = null; ui.key(k) } } // 玩遊戲時按下就算
   const sound = createPhoneSound(); ui.onSound = (type, data) => sound.play(type, data)
   // 選檔案、換頁要等手指放開才做，瀏覽器才准
   let errand = null
   const act = (what) => { if (what === 'photo') file.click(); else if (what === 'deco') openDeco(); else if (what === 'camera') onLeave?.() }
+  // 螢幕裡發生的事，讓整支手機一起反應
+  let ringing = false, sparkle = 0
+  const pop = (kind, power, rest = 0) => { if (root.hidden || deco.open || time < sparkle) return; sparkle = time + rest; phone.burst(kind, { power }) }
+  ui.onEvent = (type, data) => {
+    if (type === 'ring') { ringing = true; phone.ring(true); buzz([180, 120, 180]) } else if (type === 'ringEnd') { ringing = false; phone.ring(false) }
+    else if (type === 'beat') { if (data > 0 && data % 5 === 0) pop('note', 0.6) }
+    else if (type === 'score') pop('star', 0.35, 0.5)
+    else if (type === 'love') { pop('heart', 0.8, 0.3); buzz(12) }
+    else if (type === 'firework') pop('firework', 1, 1)
+  }
   ui.onAction = (what) => { if (held) errand = what; else act(what) }
 
   // —— 按鈕 ——
@@ -58,7 +69,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   const tip = root.querySelector('.ph-tip'), learned = () => { if (!tip.hidden) { tip.hidden = true; keep({ tip: 1 }) } }
   const fold = root.querySelector('.ph-fold'), file = root.querySelector('input[type=file]'), radios = [...root.querySelectorAll('[type=radio]')]
   const mark = (id) => radios.forEach((r) => { r.checked = r.value === id }); mark(phone.modelId)
-  phone.onOpen = (yes) => { fold.textContent = yes ? '闔上' : '打開'; buzz(14); if (yes) learned() }
+  phone.onOpen = (yes) => { fold.textContent = yes ? '闔上' : '打開'; buzz(14); ui.poke(yes ? 'open' : 'close'); if (yes) learned() }
   fold.onclick = () => phone.setOpen(!phone.opening)
   // 還沒載過的那支要等一下：先讓「準備中」畫出來再開始
   const wait = root.querySelector('.ph-wait'), loaded = new Set([phone.modelId])
@@ -91,6 +102,13 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   const letGo = () => { if (held?.kind === 'fold') phone.fold.release(0); held = keyboard = null; phone.release() }
   // 手指比鍵大：沒點準時，找半根手指以內最近的鍵
   const reach = () => (TOUCH ? 26 : 5) / innerHeight * 2 * Math.tan(eye.fov * Math.PI / 360) * eye.position.z
+  // 搖一搖：一秒內左右來回三次
+  let edge = 0, side = 0, flips = []
+  const shaking = (x) => {
+    if (!side) { edge = x; side = 1 }
+    if ((x - edge) * side > 0) edge = x
+    else if (Math.abs(x - edge) > 0.05) { side = -side; edge = x; flips = [...flips.filter((t) => time - t < 1), time]; if (flips.length >= 3) { flips = []; phone.shake(1); ui.poke('shake'); buzz([20, 40, 20]) } }
+  }
   const spin = new THREE.Vector2(), was = new THREE.Vector2()
   addEventListener('keydown', (e) => {
     if (root.hidden || deco.open || e.altKey || e.ctrlKey || e.metaKey || held || document.querySelector('dialog[open]') || (e.target.matches?.('button,input') && (e.key === 'Enter' || e.key.startsWith('Arrow')))) return
@@ -104,14 +122,14 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   function tone() { renderer.toneMapping = toneFor(phone.visibleId) }
   const api = {
     phone, ui, scene, eye, setModel, setPhoto: putPhoto,
-    show() { root.hidden = false; tone(); shadows(); refresh(); api.resize() },
-    hide() { sound.stop(); errand = null; spin.set(0, 0); deco.hide(); root.hidden = true; letGo() },
+    show() { root.hidden = false; tone(); shadows(); refresh(); api.resize(); if (ringing) phone.ring(true) },
+    hide() { sound.stop(); phone.ring(false); errand = null; spin.set(0, 0); deco.hide(); root.hidden = true; letGo() },
     resize() { eye.aspect = innerWidth / innerHeight; eye.clearViewOffset(); eye.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (0.045 + bench * lift()), innerWidth, innerHeight); eye.updateProjectionMatrix() },
     setQuality(q) { q = fitted(q); level = q; phone.setQuality(q); deco.setQuality(q); if (!root.hidden) shadows() },
     down(x, y) { if (held) return; if (keyboard) letGo(); const r = cast(x, y); if (deco.open) { held = { x, y, tx: goal.x, ty: goal.y, deco: true, hit: deco.down(r, x * eye.aspect, y) }; return 'deco' } 
-      spin.set(0, 0); held = { x, y, sx: x, sy: y, tx: goal.x, ty: goal.y, fold: phone.openness, speed: 0, at: time }
+      side = 0; flips = []; spin.set(0, 0); held = { x, y, sx: x, sy: y, tx: goal.x, ty: goal.y, fold: phone.openness, speed: 0, at: time }
       held.spot = phone.screenAt(r)
-      if (held.spot?.slot === 'main') held.kind = 'screen'
+      if (held.spot?.slot === 'main') { held.kind = 'screen'; if (ui.state === 'rhythm' || ui.state === 'stars') held.swiped = ui.tap(held.spot.u, held.spot.v) } // 節奏遊戲要按下就算
       else if (phone.partAt(r) === 'lid') held.kind = 'lid'
       else held.kind = phone.press(r, { reach: reach() }) ? 'part' : 'orbit'
       return held.kind
@@ -129,7 +147,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
         else { const mx = (x - held.sx) * eye.aspect / 2, my = (y - held.sy) / 2; held.swiped = true; if (Math.hypot(mx, my) > 0.035) { held.sx = x; held.sy = y; ui.swipe(Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 'right' : 'left') : my > 0 ? 'up' : 'down') } } // 不用放手就能連續滑
       }
       if (held.kind === 'fold') { const k = clamp(held.fold + dy * 2.6, 0, 1), span = Math.max(0.008, (performance.now() - (held.clock ?? 0)) / 1000); held.speed = held.clock ? lerp(held.speed, (k - (held.k ?? k)) / span, 0.5) : 0; held.clock = performance.now(); held.k = k; phone.fold.move(k) }
-      else if (held.kind === 'orbit') { const ox = (x - held.x) * eye.aspect / 2, oy = (y - held.y) / 2; goal.set(held.tx + ox * 6, clamp(held.ty - oy * 4.5, -1.3, 1.3)) }
+      else if (held.kind === 'orbit') { const ox = (x - held.x) * eye.aspect / 2, oy = (y - held.y) / 2; goal.set(held.tx + ox * 6, clamp(held.ty - oy * 4.5, -1.3, 1.3)); shaking(ox) }
       return 'grabbing'
     },
     up(ok = true) { if (held?.deco) { deco.up(ray.ray, ok); held = null; return } 
@@ -157,7 +175,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
       if (changed) { skin = id; ui.setSkin(id); if (!root.hidden) tone() }
       rig.rotation.set(lerp(a[0], b[0], k) + turn.y, lerp(a[1], b[1], k) + turn.x + Math.sin(time * 0.7) * 0.03, lerp(a[2], b[2], k), 'ZXY'); rig.position.y = Math.sin(time * 1.1) * 0.03
       const reach = phone.antennaExtension * (1 - k); eye.position.z = (9.8 + 0.9 * reach) * Math.max(1, lerp(0.66, 0.5, k) / eye.aspect) * (eye.aspect < 1 ? lerp(1.06, 1.01, k) : lerp(1.04, 1.13, k)) * (1 + bench * (1 / (1 - lift() * 2) - 1) * 0.72)
-      const drawn = ui.update(dt); if (changed || drawn & 1) phone.setScreen(ui.main); if (changed || drawn & 2) phone.setOuterScreen(ui.outer)
+      const drawn = deco.open && !changed ? 0 : ui.update(dt); if (changed || drawn & 1) phone.setScreen(ui.main); if (changed || drawn & 2) phone.setOuterScreen(ui.outer)
     },
     render() { // 相機那面自己管影子和統計，這裡借用完要還回去
       const s = renderer.shadowMap, auto = s.autoUpdate, busy = held || phone.openness !== lastOpen || idle < 1; lastOpen = phone.openness
