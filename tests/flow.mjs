@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { preview } from 'vite'
 import { chromium } from 'playwright-core'
+import { FORMATS } from '../src/postcard/formats.js'
 
 const gpu = process.env.TEST_GPU
 const args = gpu ? ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
@@ -14,7 +15,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME ?? '/
 const t0 = Date.now(), log = (s) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${s}`)
 let failed = 0
 
-async function run(name, { width, height, theme, photo, message }) {
+async function run(name, { width, height, theme, photo, message, auto, format }) {
   const page = await browser.newPage({ viewport: { width, height } }), errors = []
   page.setDefaultTimeout(120000)
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -31,7 +32,10 @@ async function run(name, { width, height, theme, photo, message }) {
     // 測試照片當場畫：左半紅、右半藍，存檔後看得出有沒有左右相反
     const data = await page.evaluate(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#e01010'; x.fillRect(0, 0, w / 2, h); x.fillStyle = '#1030e0'; x.fillRect(w / 2, 0, w / 2, h); return c.toDataURL('image/png').split(',')[1] }, photo)
     await page.setInputFiles('input[type=file]', { name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
-    await page.waitForFunction("window.__flow.mode === 'frame'"); await step(1.5); log(`${name}：照片放上螢幕`)
+    await page.waitForFunction("window.__flow.mode === 'frame'"); await step(1.5)
+    const size = page.locator('#ui .pk-size input:checked'); assert.equal(await size.inputValue(), auto, '要照照片形狀先選好尺寸')
+    if (format !== auto) await page.locator(`#ui .pk-size input[value=${format}]`).check()
+    await step(0.3); log(`${name}：照片放上螢幕，${FORMATS[format].name}`)
 
     await page.getByRole('button', { name: '拍照' }).click()
     let mode = ''; for (let i = 0; i < 40 && mode !== 'result'; i++) { mode = await step(0.4); await page.waitForTimeout(30) }
@@ -41,13 +45,13 @@ async function run(name, { width, height, theme, photo, message }) {
     const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '存成圖片' }).click()])
     assert.match(file.suggestedFilename(), /^postcard-\d{8}\.png$/)
     const png = await readFile(await file.path())
-    assert.equal(png.readUInt32BE(16), 1800, '寬'); assert.equal(png.readUInt32BE(20), 1350, '高')
-    const px = await page.evaluate(async (b64) => {
+    const F = FORMATS[format], P = F.photo; assert.equal(png.readUInt32BE(16), F.w, '寬'); assert.equal(png.readUInt32BE(20), F.h, '高')
+    const px = await page.evaluate(async ([b64, F, P]) => {
       const b = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = document.createElement('canvas'); c.width = b.width; c.height = b.height
       const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0); const at = (u, v) => [...x.getImageData(u, v, 1, 1).data].slice(0, 3)
-      const strip = x.getImageData(270, 1180, 960, 130).data; let ink = 0; for (let i = 0; i < strip.length; i += 4) if (strip[i] + strip[i + 1] + strip[i + 2] < 560) ink++
-      return { left: at(300, 500), right: at(1500, 500), ink }
-    }, png.toString('base64'))
+      const strip = (F.narrow ? x.getImageData(90, F.h - 125, F.w - 180, 60) : x.getImageData(270, F.h - 170, F.w - 840, 130)).data; let ink = 0; for (let i = 0; i < strip.length; i += 4) if (strip[i] + strip[i + 1] + strip[i + 2] < 560) ink++
+      return { left: at(P.x + P.w * 0.15, 400), right: at(P.x + P.w * 0.85, 400), ink }
+    }, [png.toString('base64'), F, P])
     assert.ok(px.left[0] > 150 && px.left[2] < 90, `照片左邊要是紅的：${px.left}`); assert.ok(px.right[2] > 150 && px.right[0] < 90, `照片右邊要是藍的：${px.right}`)
     assert.ok(px.ink > 800, `明信片上要有寫的字：${px.ink}`)
     log(`${name}：存檔正確`)
@@ -58,8 +62,8 @@ async function run(name, { width, height, theme, photo, message }) {
 }
 
 const CASES = {
-  電腦橫式: { width: 960, height: 540, theme: 'orchard', photo: [1200, 800], message: '今天的海好藍，下次一起來' },
-  手機直式: { width: 390, height: 844, theme: 'sunset', photo: [800, 1200], message: 'Wish you were here' },
+  電腦橫式: { width: 960, height: 540, theme: 'orchard', photo: [1200, 800], message: '今天的海好藍，下次一起來', auto: 'land', format: 'land' },
+  手機直式: { width: 390, height: 844, theme: 'sunset', photo: [800, 1200], message: 'Wish you were here', auto: 'tall', format: 'story' },
 }
 const pick = process.argv[2] // 只跑一種：npm test -- 手機直式
 if (pick && !CASES[pick]) throw new Error(`沒有這個測試：${pick}`)

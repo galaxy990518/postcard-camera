@@ -3,6 +3,7 @@ import '@fontsource/archivo-black/latin-400.css'
 import '@fontsource/lxgw-wenkai-tc/700.css'
 import { THEMES, DEFAULT_THEME } from '../themes.js'
 import { MAX_CHARS, tidy, chars } from './card.js'
+import { FORMATS, DEFAULT_FORMAT } from './formats.js'
 
 const CSS = `
 #ui .pk{--edge:clamp(18px,2.5vw,44px);--row:clamp(47px,3.2vw,54px);--u:clamp(14px,min(.95vw,2.2vh),16px);--ink:#1d1640;position:absolute;inset:0;pointer-events:none;font-family:'Archivo Black','LXGW WenKai TC','PingFang TC','Microsoft JhengHei','Noto Sans TC',system-ui,sans-serif;font-weight:700;font-synthesis:none;font-size:var(--u);line-height:1.2;color:var(--ink)}
@@ -38,6 +39,12 @@ const CSS = `
 #ui .pk-field input{font:inherit;font-size:max(16px,1.12em);color:var(--ink);flex:1;min-width:0;height:3.1em;border:0;background:none;outline:none;padding:0}
 #ui .pk-field input::placeholder{color:#716a8c;opacity:1}
 #ui .pk-field output{font-size:.8em;color:#5d5678;font-variant-numeric:tabular-nums}
+#ui .pk-size{display:flex;margin:0;padding:.3em;border:0;min-width:0;background:#fff;border-radius:1.3em;box-shadow:0 .5em 1.1em -.45em rgb(0 0 0/.4)}
+#ui .pk-size label{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:.3em;padding:.5em .1em .42em;border-radius:1em;cursor:pointer;font-size:.92em;line-height:1.2;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:background .2s,color .2s}
+#ui .pk-size input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#ui .pk-size i{display:block;border:2.4px solid currentColor;border-radius:3px;margin:auto}
+#ui .pk-size label:has(:checked){background:var(--btn);color:var(--btn-ink)}
+#ui .pk-size label:has(:focus-visible){box-shadow:0 0 0 3px #fff,0 0 0 6px var(--ink)}
 #ui .pk-toast{position:absolute;left:50%;top:calc(var(--edge) + env(safe-area-inset-top));transform:translate(-50%,-180%);width:max-content;max-width:min(86vw,30em);background:#fff;color:var(--ink);border-radius:1.5em;padding:.8em 1.3em;display:flex;align-items:center;gap:.6em;box-shadow:0 .6em 1.6em -.4em rgb(0 0 0/.5);visibility:hidden;transition:transform .45s cubic-bezier(.3,1.4,.5,1),visibility 0s .45s;z-index:3}
 #ui .pk-toast.on{transform:translate(-50%,0);visibility:visible;transition-delay:0s}
 #ui .pk-toast.bad svg{color:#e0143c}
@@ -60,6 +67,7 @@ const svg = (k, cls = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" class=
 const HTML = `
 <section class="pk-panel" data-mode="frame" aria-label="取景" tabindex="-1">
 <p class="pk-say">拖曳照片，調整構圖</p>
+<fieldset class="pk-size"><legend class="pk-sr">明信片尺寸</legend>${Object.values(FORMATS).map((f) => { const k = 25 / Math.max(f.w, f.h); return `<label><input type="radio" name="pk-size" value="${f.id}"><i style="width:${Math.round(f.w * k)}px;height:${Math.round(f.h * k)}px"></i>${f.name}</label>` }).join('')}</fieldset>
 <label class="pk-zoom">${svg('pic')}<span class="pk-sr">縮放</span><input type="range" min="1" max="4" step="0.01" value="1">${svg('pic')}</label>
 <button type="button" class="pk-main" data-do="onShoot">${svg('shoot')}<span>拍照</span></button>
 <div class="pk-row"><button type="button" class="pk-soft" data-do="onHome">${svg('back')}返回</button><button type="button" class="pk-soft" data-do="onRepick">${svg('swap')}換一張</button></div>
@@ -85,6 +93,8 @@ export function createPostcardUI(h = {}) {
   const fill = () => zoom.style.setProperty('--p', `${((zoom.value - 1) / 3) * 100}%`)
   const speak = () => zoom.setAttribute('aria-valuetext', `${Number(zoom.value).toFixed(1)} 倍`)
   on(zoom, 'input', () => { fill(); speak(); h.onZoom?.(Number(zoom.value)) }); fill(); speak()
+
+  for (const r of root.querySelectorAll('.pk-size input')) on(r, 'change', () => h.onFormat?.(r.value))
 
   // 注音、拼音還在選字時不送出，也不截斷
   let composing = false, sent = ''
@@ -127,6 +137,9 @@ export function createPostcardUI(h = {}) {
       lift(); panels.find((p) => p.dataset.mode === mode)?.focus({ preventScroll: true }) // 鍵盤操作從這裡接著走；不直接進輸入框，手機才不會馬上跳鍵盤
     },
     setZoom(v) { zoom.value = v; fill(); speak() },
+    setFormat(id) { const r = root.querySelector(`.pk-size input[value="${id}"]`); if (r) r.checked = true },
+    // 直式時明信片只能用面板上方的空間
+    top: () => panels[1].offsetTop,
     setTheme(id) { const t = THEMES[id] ?? THEMES[DEFAULT_THEME]; root.style.setProperty('--btn', t.button); root.style.setProperty('--btn-ink', t.buttonText) },
     error(words) { show('warn', words, true, 4500) },
     busy(yes) {
@@ -136,6 +149,6 @@ export function createPostcardUI(h = {}) {
     },
     dispose() { off.abort(); clearTimeout(timer); root.remove(); style.remove() },
   }
-  api.setTheme(document.documentElement.dataset.theme); api.setMode('home')
+  api.setTheme(document.documentElement.dataset.theme); api.setMode('home'); api.setFormat(DEFAULT_FORMAT)
   return api
 }

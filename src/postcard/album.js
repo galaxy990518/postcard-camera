@@ -26,8 +26,8 @@ const CSS = `
 .pa-cloth{position:absolute;inset:0;background:radial-gradient(120% 110% at 30% 12%,rgb(255 255 255/.28),transparent 46%),radial-gradient(130% 130% at 50% 40%,transparent 52%,var(--c3)),repeating-linear-gradient(0deg,color-mix(in srgb,var(--c2) 62%,transparent) 0 44px,transparent 44px 88px),repeating-linear-gradient(90deg,color-mix(in srgb,var(--c2) 62%,transparent) 0 44px,transparent 44px 88px),var(--c1)}
 .pa[open] .pa-cloth{animation:pa-in .3s}@keyframes pa-in{from{opacity:0}}
 .pa-page{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;padding:calc(84px + env(safe-area-inset-top)) calc(clamp(14px,3vw,56px) + env(safe-area-inset-right)) calc(76px + env(safe-area-inset-bottom)) calc(clamp(14px,3vw,56px) + env(safe-area-inset-left));display:flex;flex-wrap:wrap;justify-content:center;align-content:safe center;gap:clamp(10px,1.6vw,28px) clamp(6px,1vw,18px)}
-.pa-card{--w:clamp(150px,19vw,310px);width:var(--w);aspect-ratio:4/3;padding:0;border:0;margin:0;background:#fffdf6;cursor:pointer;border-radius:3px;position:relative;transform:translate(var(--x),var(--y)) rotate(var(--r));box-shadow:0 1px 1px rgb(0 0 0/.2),0 .5em .9em -.2em rgb(40 10 0/.34),0 1.4em 2em -.9em rgb(40 10 0/.4);transition:transform .35s cubic-bezier(.3,1.5,.5,1),box-shadow .3s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-.pa-page.few .pa-card{--w:min(74vw,400px,calc((100dvh - 190px)*4/3))}
+.pa-card{--a:calc(4/3);--w:clamp(150px,19vw,310px);width:calc(var(--w)*min(1,var(--a)*.78));aspect-ratio:var(--a);align-self:center;padding:0;border:0;margin:0;background:#fffdf6;cursor:pointer;border-radius:3px;position:relative;transform:translate(var(--x),var(--y)) rotate(var(--r));box-shadow:0 1px 1px rgb(0 0 0/.2),0 .5em .9em -.2em rgb(40 10 0/.34),0 1.4em 2em -.9em rgb(40 10 0/.4);transition:transform .35s cubic-bezier(.3,1.5,.5,1),box-shadow .3s;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.pa-page.few .pa-card{--w:min(74vw,400px,calc((100dvh - 190px)*4/3))}.pa-page.few .pa-card{max-width:calc((100dvh - 190px)*var(--a))}
 .pa-card img{display:block;width:100%;height:100%;border-radius:inherit}
 .pa-card:hover,.pa-card:focus-visible{transform:translate(var(--x),calc(var(--y) - 8px)) rotate(calc(var(--r)*.3)) scale(1.05);z-index:2;box-shadow:0 1px 1px rgb(0 0 0/.2),0 1.6em 2.2em -.6em rgb(40 10 0/.5)}
 .pa.is-in .pa-card{animation:pa-drop .5s backwards cubic-bezier(.3,1.3,.5,1);animation-delay:calc(min(var(--i),14)*28ms)}@keyframes pa-drop{from{opacity:0;transform:translate(var(--x),-40px) rotate(calc(var(--r)*3)) scale(1.18)}}
@@ -37,7 +37,7 @@ const CSS = `
 .pa-note em{font-style:normal;color:#b30c33;display:block}.pa-note em:empty{display:none}
 .pa-view{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px;background:color-mix(in srgb,color-mix(in srgb,var(--c3) 18%,#1b0f3a) 92%,transparent);animation:pa-in .2s}
 .pa-view[hidden]{display:none}.pa-list[inert] .pa-note,.pa-list[inert] .pa-top{visibility:hidden}
-.pa-view img{width:min(92vw,calc((100dvh - 170px)*4/3),1040px);aspect-ratio:4/3;border-radius:4px;background:#fffdf6;transform:rotate(-1.2deg);box-shadow:0 2px 3px rgb(0 0 0/.25),0 2.2em 3.4em -1em rgb(0 0 0/.65);animation:pa-big .38s cubic-bezier(.3,1.35,.5,1)}@keyframes pa-big{from{transform:rotate(4deg) scale(.72);opacity:0}}
+.pa-view img{--a:calc(4/3);width:min(92vw,calc((100dvh - 170px)*var(--a)),1040px);aspect-ratio:var(--a);border-radius:4px;background:#fffdf6;transform:rotate(-1.2deg);box-shadow:0 2px 3px rgb(0 0 0/.25),0 2.2em 3.4em -1em rgb(0 0 0/.65);animation:pa-big .38s cubic-bezier(.3,1.35,.5,1)}@keyframes pa-big{from{transform:rotate(4deg) scale(.72);opacity:0}}
 .pa-acts{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;min-height:44px}
 .pa-acts p{margin:0 .3em 0 0;color:#fff}.pa-acts[hidden]{display:none}
 #ui .pa-toast{position:absolute;z-index:4;left:50%;top:calc(var(--edge) + env(safe-area-inset-top));transform:translate(-50%,-220%);visibility:hidden;margin:0;width:max-content;max-width:min(88vw,30em);background:#fff;border-radius:1.4em;padding:.75em 1.2em .8em;font:700 15px/1.45 'LXGW WenKai TC','PingFang TC','Microsoft JhengHei',sans-serif;color:#1d1640;box-shadow:0 .6em 1.6em -.4em rgb(0 0 0/.5);pointer-events:none;transition:transform .45s cubic-bezier(.3,1.4,.5,1),visibility 0s .45s}
@@ -55,7 +55,7 @@ async function shrink(blob) {
   const url = URL.createObjectURL(blob)
   try {
     const i = new Image(); i.src = url; await i.decode()
-    const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, 640, 480)
+    const c = document.createElement('canvas'); const k = 640 / Math.max(i.naturalWidth, i.naturalHeight); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height)
     return (await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.86))) ?? blob
   } finally { URL.revokeObjectURL(url) }
 }
@@ -139,6 +139,8 @@ export function createAlbum({ onOpen, onClose } = {}) {
     await (queue = queue.then(() => store.remove(id)))
   }
   const DO = { close: () => api.close(), save, back, remove, ask: () => acting('sure'), keep: () => acting('main') }
+  // 每張尺寸不同，圖載好後照它的比例擺
+  box.addEventListener('load', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.naturalWidth) (i === big ? big : i.parentElement).style.setProperty('--a', i.naturalWidth / i.naturalHeight) }, { capture: true, signal: off.signal })
   on(button, 'click', () => api.open())
   on(box, 'click', (e) => {
     const b = e.target.closest('[data-do]'), card = e.target.closest('.pa-card')

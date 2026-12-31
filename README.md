@@ -17,3 +17,7 @@ npm install
 npm run dev      # 開來看
 node scripts/shot.mjs "index.html?t=1" 輸出/首頁.png   # 截圖
 ```
+
+## 明信片尺寸、分享預覽圖和圖示
+- 五種尺寸：橫式、直式、方形、限動、寬幅，都在 `src/postcard/formats.js`。照片放進來會先選最不會裁到的一種。
+- 分享預覽圖和圖示在 `public/`。首頁樣子改了，跑 `node scripts/share.mjs` 重新產生（小圖示 `favicon.svg` 是手畫的，不會被蓋掉）。

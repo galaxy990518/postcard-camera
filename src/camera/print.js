@@ -4,12 +4,14 @@ import { clamp, smooth } from './geo.js'
 import { HY, SLOT } from './body.js'
 
 export const CARD = { w: 1.55, h: 1.1625 }
+// 出紙口寬 1.62，直的卡片做窄一點，才不會長得像捲軸
+const sizeOf = (a) => { const w = a > 1.25 ? 1.55 : a > 0.9 ? 1.35 : a > 0.65 ? 1.2 : 1; return { w, h: w / a } }
 const T = 0.012, BEND = 0.024, STEPS = 9, DURATION = 2.2, STUCK = 0.12 // 送完還卡在縫裡的長度
 const LIP = HY - 0.03 // 這個高度以下看不到（在機身裡）
 
 // 有厚度、左右兩邊往前翹一點的紙。材質順序：正面、背面、紙邊
-function paper() {
-  const N = 32, { w, h } = CARD, pos = [], uv = [], index = [], g = new THREE.BufferGeometry()
+function paper({ w, h }) {
+  const N = 32, pos = [], uv = [], index = [], g = new THREE.BufferGeometry()
   const z = (u) => BEND * (u * 2 - 1) ** 2 - BEND / 2
   const strip = (group, point) => {
     const start = index.length, base = pos.length / 3
@@ -45,7 +47,9 @@ export function createPrinter(renderer, inner) {
   const clip = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6)
   const mat = (o) => new THREE.MeshBasicMaterial({ toneMapped: false, clippingPlanes: [clip], ...o })
   const mats = [mat({ map: front }), mat({ map: back }), mat({ color: '#e6ddcc' })]
-  const geo = paper(), card = new THREE.Group(), mesh = new THREE.Mesh(geo, mats)
+  const card = new THREE.Group(), mesh = new THREE.Mesh(paper(CARD), mats)
+  let now = CARD
+  const fit = (c) => { const next = sizeOf(c.width / c.height); if (Math.abs(next.h - now.h) < 1e-4 && next.w === now.w) return; now = next; mesh.geometry.dispose(); mesh.geometry = paper(now) }
   mesh.castShadow = true; card.add(mesh); card.visible = false; inner.add(card)
   // 還在機身裡才裁掉下半部；總管把卡片搬到場景之後就整張都看得到
   mesh.onBeforeRender = () => { if (card.parent === inner) clip.set(new THREE.Vector3(0, 1, 0), -LIP).applyMatrix4(inner.matrixWorld); else clip.constant = 1e6 }
@@ -54,7 +58,7 @@ export function createPrinter(renderer, inner) {
   const settle = () => { done?.(); done = null }
   // 以出紙口為支點擺放；out 是已經送出的長度
   function place(out, sway) {
-    const reach = out - CARD.h / 2
+    const reach = out - now.h / 2
     card.position.set(SLOT.x - Math.sin(sway) * reach, LIP + Math.cos(sway) * reach, 0); card.rotation.set(0, 0, sway)
   }
   function refresh() {
@@ -69,13 +73,14 @@ export function createPrinter(renderer, inner) {
   }
   return {
     card, refresh, reset,
+    get size() { return now },
     print(canvas) {
-      reset(); front.image = canvas; refresh(); card.visible = true; t = 0
+      fit(canvas); reset(); front.image = canvas; refresh(); card.visible = true; t = 0
       return new Promise((resolve) => { done = resolve })
     },
     update(dt) {
       if (t < 0) return
-      const full = CARD.h - STUCK + (HY - LIP)
+      const full = now.h - STUCK + (HY - LIP)
       let shake = 0
       if (t < DURATION) {
         t = Math.min(DURATION, t + dt)
@@ -89,6 +94,6 @@ export function createPrinter(renderer, inner) {
       }
       inner.position.x = 0.006 * shake * Math.sin(t * 190); inner.position.y = 0.005 * shake * Math.sin(t * 147 + 1)
     },
-    dispose() { settle(); card.removeFromParent(); geo.dispose(); mats.forEach((m) => m.dispose()); front.dispose(); back.dispose() },
+    dispose() { settle(); card.removeFromParent(); mesh.geometry.dispose(); mats.forEach((m) => m.dispose()); front.dispose(); back.dispose() },
   }
 }

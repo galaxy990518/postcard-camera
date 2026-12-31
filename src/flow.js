@@ -2,6 +2,7 @@
 // 運鏡全用 update(dt) 推進，不用 setTimeout，截圖才會每次一樣。
 import * as THREE from 'three'
 import { createAlbum } from './postcard/album.js'
+import { FORMATS, DEFAULT_FORMAT, suit } from './postcard/formats.js'
 import { drawPostcard, loadFonts, createPostcardUI } from './postcard/index.js'
 
 const TAU = Math.PI * 2
@@ -14,6 +15,7 @@ const MAX_SIDE = 3000
 
 export function createFlow({ scene, eye, cam, plants, world, theme }) {
   let mode = 'home', photo = null, message = '', job = 0, age = 9
+  let format = DEFAULT_FORMAT, chosen = false // chosen：使用者自己選過尺寸，換照片時就不自動改
   const canvas = document.createElement('canvas'), cur = [0, 0, 0, 0, 0, 0, 1]
   const card = { on: false, cur: null, parent: null, t: 0 }
   const waits = [], wait = (s) => new Promise((ok) => waits.push({ s, ok }))
@@ -26,9 +28,10 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   const pick = () => picker.click()
 
   const ui = createPostcardUI({
-    onZoom: (v) => cam.setZoom?.(v), onShoot: shoot, onRepick: pick, onHome: () => go('home'),
+    onZoom: (v) => cam.setZoom?.(v), onFormat: (id) => { chosen = true; setFormat(id) }, onShoot: shoot, onRepick: pick, onHome: () => go('home'),
     onMessage: (t) => { message = t; redraw(true) }, onSave: save, onAgain: () => go('frame'),
   })
+  function setFormat(id) { if (!FORMATS[id]) return; format = id; ui.setFormat?.(id); cam.setRatio?.(FORMATS[id].ratio) }
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}` }
   let covered = false
   const album = createAlbum({ onOpen: () => { covered = true }, onClose: () => { covered = false } })
@@ -41,7 +44,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   }
   const keepSoon = () => { clearTimeout(keepTimer); keepTimer = setTimeout(keep, 900) }
   let shot = null // 按下快門那一刻的構圖和日期
-  const paint = () => drawPostcard(canvas, { photo, crop: shot.crop, theme: theme(), message, date: shot.date })
+  const paint = () => drawPostcard(canvas, { photo, crop: shot.crop, theme: theme(), message, date: shot.date, format: shot.format })
   async function redraw(fonts) { if (!shot) return; paint(); cam.refreshCard?.(); if (fonts) { const m = message; await loadFonts(m); if (m === message && shot) { paint(); cam.refreshCard?.() } } if (mode === 'result') keepSoon() }
 
   async function open(file) {
@@ -51,7 +54,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
       const k = MAX_SIDE / Math.max(b.width, b.height)
       if (k < 1) { const s = await createImageBitmap(b, { resizeWidth: Math.round(b.width * k), resizeHeight: Math.round(b.height * k), resizeQuality: 'high' }); b.close(); b = s }
       if (id !== job) return b.close()
-      cam.setViewfinder?.(b); photo?.close?.(); photo = b; shot = null; cam.setZoom?.(1); ui.setZoom?.(1); ui.busy?.(false); go('frame')
+      if (!chosen) setFormat(suit(b.width, b.height)); cam.setViewfinder?.(b); photo?.close?.(); photo = b; shot = null; cam.setZoom?.(1); ui.setZoom?.(1); ui.busy?.(false); go('frame')
     } catch { if (id === job) ui.error?.('這張照片打不開，換一張 JPG 或 PNG 試試') } finally { if (id === job) ui.busy?.(false) }
   }
 
@@ -66,7 +69,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
     // 轉過一整圈的角度收回來，才不會倒著多轉一圈
     if (next === 'home' && cur[4] > Math.PI * 1.5) cur[4] -= TAU
     if (next === 'frame') { cur[4] = ((cur[4] % TAU) + TAU) % TAU; if (cur[4] > Math.PI * 1.75) cur[4] -= TAU }
-    if (next === 'home' && photo) { cam.setViewfinder?.(null); photo.close?.(); photo = shot = null }
+    if (next === 'home' && photo) { cam.setViewfinder?.(null); photo.close?.(); photo = shot = null; chosen = false }
     mode = next; age = 0
     cam.setMode?.(next); world.setMode?.(next); ui.setMode?.(next); album.setMode?.(next)
   }
@@ -74,7 +77,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   async function shoot() {
     if (mode !== 'frame' || !photo) return
     const id = ++job
-    shot = { id: `${Date.now()}`, crop: cam.getCrop?.() ?? { x: 0, y: 0, w: 1, h: 1 }, date: today() }
+    shot = { id: `${Date.now()}`, crop: cam.getCrop?.() ?? { x: 0, y: 0, w: 1, h: 1 }, date: today(), format }
     white = 1; cam.pressShutter(); go('print')
     await Promise.all([loadFonts(message + shot.date), wait(1.35)]); if (id !== job) return
     paint(); plants.burst?.()
@@ -103,12 +106,22 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && mode !== 'print') open(f) })
   cam.onShutter = shoot; cam.onZoom = (v) => ui.setZoom?.(v)
 
+  // 明信片放大到剛好：橫式放右邊，直式放在面板上方
+  function cardPose(tall) {
+    const g = POSES[tall ? 'tall' : 'wide'].card.slice(), s = cam.cardSize ?? { w: 1.55, h: 1.1625 }
+    const half = Math.tan(THREE.MathUtils.degToRad(eye.fov / 2)) * (eye.position.z - g[2]), wide = half * eye.aspect
+    if (!tall) { g[6] = Math.min(2.87 / s.w, (s.w / s.h > 0.9 ? 2.5 : 2.72) / s.h); if (s.h * g[6] > 2.3) { g[0] -= 0.2; g[1] = -0.02 } return g }
+    const px = innerHeight / 2, y = (v) => (1 - v / px) * half, hi = y(74), lo = y((ui.top?.() || innerHeight * 0.6) - 16)
+    g[6] = Math.min((wide * 1.76) / s.w, ((hi - lo) * 0.97) / s.h, 4.4 / s.h); g[1] = Math.max((hi + lo) / 2, hi - 0.1 - s.h * g[6] / 2 - 0.5)
+    return g
+  }
   const chase = (a, b, k) => { for (let i = 0; i < 7; i++) a[i] += (b[i] - a[i]) * k }
   return {
     pick, open, shoot, save, go, get mode() { return mode }, get canvas() { return canvas },
     get covered() { return covered },
     // 開場：從下方轉著飛進來
     intro() { cur.splice(0, 7, 0.6, -5.2, -1.5, 0.9, -0.42 - Math.PI * 1.6, 0.35, 0.55); age = 0 },
+    setFormat, get format() { return format },
     say(t) { message = t; return redraw(true) },
     setTheme(id) { ui.setTheme?.(id); album.setTheme?.(id); redraw(false) },
     // home 是首頁這一格該有的姿勢；其他模式用 POSES
@@ -124,7 +137,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
       }
       rig.position.set(cur[0], cur[1], cur[2]); rig.rotation.set(cur[3], cur[4], cur[5]); rig.scale.setScalar(cur[6])
       if (card.on) {
-        card.t += dt; const g = set.card.slice(), seen = Math.abs(ndc.x) <= 1
+        card.t += dt; const g = cardPose(eye.aspect < 1), seen = Math.abs(ndc.x) <= 1
         g[1] += Math.sin(time * 1.3) * 0.025; g[3] += Math.sin(time * 0.9) * 0.02 - (seen ? ndc.y * 0.1 : 0); g[4] += Math.sin(time * 0.7) * 0.05 + (seen ? ndc.x * 0.16 : 0)
         chase(card.cur, g, 1 - Math.exp(-dt * Math.min(1, card.t / 0.5) * 4.5))
         const c = card.cur; cam.card.position.set(c[0], c[1], c[2]); cam.card.rotation.set(c[3], c[4], c[5]); cam.card.scale.setScalar(c[6])

@@ -103,7 +103,7 @@ export function createCamera({ renderer }) {
     group, anchors,
     onShutter: null, onZoom: null, // 總管掛上來
     card: printer.card, print: printer.print, refreshCard: printer.refresh, resetCard: printer.reset,
-    setViewfinder: view.set, getCrop: view.getCrop, getZoom: view.getZoom,
+    setViewfinder: view.set, getCrop: view.getCrop, setRatio: view.setRatio, get cardSize() { return printer.size }, getZoom: view.getZoom,
     setZoom(z) { play.spinWheel(view.setZoom(z)) },
     setMode: play.setMode,
     setQuality, precompile, warm,

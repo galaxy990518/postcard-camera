@@ -36,6 +36,7 @@ export function start(opts = {}) {
   const flow = createFlow({ scene, eye, cam, plants, world, theme: () => themeId })
   function setTheme(id) { if (!THEMES[id]) return; themeId = id; governor?.rest(2); document.documentElement.dataset.theme = id; cam.setTheme(id); plants.setTheme(id); world.setTheme(id); flow.setTheme(id) }
   setTheme(themeId)
+  if (q.has('icon')) scene.traverse((o) => { if (o.name === 'HELLO') o.material.visible = false }) // 給 scripts/share.mjs 拍圖示用
 
   const ndc = new THREE.Vector2(9, 9), ray = new THREE.Raycaster()
   // 指標：先問花，再問相機零件，都沒碰到才是轉相機

@@ -1,12 +1,12 @@
-// 把整張明信片畫進 canvas（1800x1350）。同步、可以一直重呼叫：不變的部分有快取，打字時只重畫文字
+// 把整張明信片畫進 canvas（尺寸見 formats.js）。同步、可以一直重呼叫：不變的部分有快取，打字時只重畫文字
 import '@fontsource/archivo-black/latin-400.css'
 import '@fontsource/lxgw-wenkai-tc/700.css'
 import { THEMES, DEFAULT_THEME } from '../themes.js'
 import { rng } from '../world/util.js'
 import { STAMP, SPRIG } from './art.js'
+import { FORMATS, DEFAULT_FORMAT } from './formats.js'
 
-export const CARD_W = 1800, CARD_H = 1350, MAX_CHARS = 30
-const PX = 60, PY = 60, PW = 1680, PH = 1090
+export const MAX_CHARS = 30
 const KAI = '"LXGW WenKai TC", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Apple Color Emoji", "Noto Color Emoji", sans-serif', BLACK = '"Archivo Black", sans-serif'
 // 筆：寫字的顏色；ink：郵戳；band：郵票下緣的字
 const INK = {
@@ -14,7 +14,14 @@ const INK = {
   island: { pen: '#c4085f', ink: '#0b4a63', band: '#d3064f' },
   sunset: { pen: '#4b1a9e', ink: '#35106e', band: '#1238c8' },
 }
-const TEXT = { x: 262, w: 976, y: 1249 } // 寫字的範圍：小花和郵戳之間
+// 各個東西的位置，都從照片下緣和卡片右邊算。寫字的範圍：小花和郵戳之間；窄的卡片放到最下面一整行
+function places(f) {
+  const base = f.photo.y + f.photo.h, up = f.narrow ? 34 : 0
+  return {
+    sprig: [150, base + 46 - up], stamp: [f.w - 212, base - 38 - up], mark: [f.w - 536, base - 16 - up],
+    text: f.narrow ? { x: 84, w: f.w - 168, y: base + 222 } : { x: 262, w: f.w - 824, y: base + 99 },
+  }
+}
 
 const make = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' }) : null
@@ -70,18 +77,18 @@ function postmark(id, date) {
 const cache = new Map()
 function keep(key, f) { if (!cache.has(key)) { if (cache.size > 12) cache.delete(cache.keys().next().value); cache.set(key, f()) } return cache.get(key) }
 
-const paper = () => {
-  const cv = make(CARD_W, CARD_H), c = cv.getContext('2d', { willReadFrequently: true }), r = rng(1); c.fillStyle = '#fffdf8'; c.fillRect(0, 0, CARD_W, CARD_H)
-  for (let i = 0; i < 2600; i++) { c.fillStyle = r() > 0.5 ? 'rgba(120,90,50,.045)' : 'rgba(255,255,255,.7)'; c.fillRect(r() * CARD_W, r() * CARD_H, 1 + r() * 5, 1 + r() * 1.4) } // 很淡的紙纖維
+const paper = (W, H) => {
+  const cv = make(W, H), c = cv.getContext('2d', { willReadFrequently: true }), r = rng(1); c.fillStyle = '#fffdf8'; c.fillRect(0, 0, W, H)
+  for (let i = 0; i < W * H / 935; i++) { c.fillStyle = r() > 0.5 ? 'rgba(120,90,50,.045)' : 'rgba(255,255,255,.7)'; c.fillRect(r() * W, r() * H, 1 + r() * 5, 1 + r() * 1.4) } // 很淡的紙纖維
   return cv
 }
 
 let shot = { photo: null, key: '', cv: null }
-function photoLayer(photo, crop) {
+function photoLayer(photo, crop, PW, PH) {
   const w = photo.naturalWidth || photo.videoWidth || photo.width, h = photo.naturalHeight || photo.videoHeight || photo.height, k = crop ?? { x: 0, y: 0, w: 1, h: 1 }
-  const key = [k.x, k.y, k.w, k.h].join()
+  const key = [k.x, k.y, k.w, k.h, PW, PH].join()
   if (shot.photo?.deref() === photo && shot.key === key) return shot.cv
-  const cv = shot.cv ?? make(PW, PH), c = cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, PW, PH)
+  const cv = shot.cv ?? make(PW, PH); if (cv.width !== PW || cv.height !== PH) { cv.width = PW; cv.height = PH } const c = cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, PW, PH)
   // 沒有給裁切、比例又不同時，取中間填滿，不拉扁
   let sx = k.x * w, sy = k.y * h, sw = k.w * w, sh = k.h * h; const a = PW / PH
   if (sw / sh > a * 1.01) { sx += (sw - sh * a) / 2; sw = sh * a } else if (sw / sh < a * 0.99) { sy += (sh - sw / a) / 2; sh = sw / a }
@@ -92,7 +99,7 @@ function photoLayer(photo, crop) {
 export function releasePhoto() { shot = { photo: null, key: '', cv: null } }
 
 // 一行放得下就一行（可縮小），不然找最平均、又不會把英文單字或標點拆壞的地方換行
-function layout(c, text) {
+function layout(c, text, TEXT) {
   const width = (s, size) => { c.font = `700 ${size}px ${KAI}`; return c.measureText(s).width }
   const w88 = width(text, 88); if (w88 <= TEXT.w) return { size: 88, lines: [text] }
   const one = Math.floor((88 * TEXT.w) / w88); if (one >= 64) return { size: one, lines: [text] }
@@ -111,26 +118,27 @@ function layout(c, text) {
 const pad = (n) => String(n).padStart(2, '0')
 const day = (d) => (d instanceof Date ? `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}` : String(d ?? ''))
 
-export function drawPostcard(canvas, { photo = null, crop = null, theme = DEFAULT_THEME, message = '', date = '' } = {}) {
+export function drawPostcard(canvas, { photo = null, crop = null, theme = DEFAULT_THEME, message = '', date = '', format = DEFAULT_FORMAT } = {}) {
   const id = THEMES[theme] ? theme : DEFAULT_THEME, k = `${id}|${ready()}`, when = day(date)
-  if (canvas.width !== CARD_W) canvas.width = CARD_W
-  if (canvas.height !== CARD_H) canvas.height = CARD_H
+  const f = FORMATS[format] ?? FORMATS[DEFAULT_FORMAT], { x: PX, y: PY, w: PW, h: PH } = f.photo, at = places(f), TEXT = at.text
+  if (canvas.width !== f.w) canvas.width = f.w
+  if (canvas.height !== f.h) canvas.height = f.h
   const c = canvas.getContext('2d', { willReadFrequently: true }); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'
-  c.drawImage(keep('paper', paper), 0, 0)
-  if (photo) c.drawImage(photoLayer(photo, crop), PX, PY)
+  c.drawImage(keep(`paper|${f.id}`, () => paper(f.w, f.h)), 0, 0)
+  if (photo) c.drawImage(photoLayer(photo, crop, PW, PH), PX, PY)
   else { const g = c.createLinearGradient(PX, PY, PX + PW, PY + PH); g.addColorStop(0, THEMES[id].swatch); g.addColorStop(1, THEMES[id].button); c.fillStyle = g; c.fillRect(PX, PY, PW, PH) }
   c.strokeStyle = 'rgba(60,40,20,.16)'; c.lineWidth = 2; c.strokeRect(PX, PY, PW, PH) // 很亮的照片才和白邊分得開
 
   // 左下小花
-  c.save(); c.translate(150, 1196); c.shadowColor = 'rgba(30,15,0,.3)'; c.shadowBlur = 16; c.shadowOffsetY = 6; c.drawImage(keep(`sprig|${id}`, () => { const v = make(360, 300), x = v.getContext('2d', { willReadFrequently: true }); x.translate(150, 150); SPRIG[id](x, 88); return v }), -150, -150); c.restore()
+  c.save(); c.translate(...at.sprig); c.shadowColor = 'rgba(30,15,0,.3)'; c.shadowBlur = 16; c.shadowOffsetY = 6; c.drawImage(keep(`sprig|${id}`, () => { const v = make(360, 300), x = v.getContext('2d', { willReadFrequently: true }); x.translate(150, 150); SPRIG[id](x, 88); return v }), -150, -150); c.restore()
   // 郵票
-  c.save(); c.translate(1588, 1112); c.rotate(0.07); c.shadowColor = 'rgba(30,15,0,.34)'; c.shadowBlur = 20; c.shadowOffsetY = 7; c.drawImage(keep(`stamp|${k}`, () => stamp(id)), -135, -165); c.restore()
+  c.save(); c.translate(...at.stamp); c.rotate(0.07); c.shadowColor = 'rgba(30,15,0,.34)'; c.shadowBlur = 20; c.shadowOffsetY = 7; c.drawImage(keep(`stamp|${k}`, () => stamp(id)), -135, -165); c.restore()
   // 郵戳：圓圈落在白邊上，日期不管照片多暗都讀得到；波浪蓋過郵票下半
-  c.save(); c.translate(1264, 1134); c.rotate(-0.035); c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.88; c.drawImage(keep(`mark|${k}|${when}`, () => postmark(id, when)), 0, 0); c.restore()
+  c.save(); c.translate(...at.mark); c.rotate(-0.035); c.globalCompositeOperation = 'multiply'; c.globalAlpha = 0.88; c.drawImage(keep(`mark|${k}|${when}`, () => postmark(id, when)), 0, 0); c.restore()
 
   const text = tidy(message).trim()
   if (text) {
-    const { size, lines } = layout(c, text)
+    const { size, lines } = layout(c, text, TEXT)
     c.save(); c.translate(TEXT.x, TEXT.y); c.rotate(-0.012); c.fillStyle = INK[id].pen; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `700 ${size}px ${KAI}`
     const lh = size * 1.2; lines.forEach((l, i) => c.fillText(l, 0, (i - (lines.length - 1) / 2) * lh)); c.restore()
   }
