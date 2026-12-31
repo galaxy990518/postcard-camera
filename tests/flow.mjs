@@ -23,7 +23,7 @@ async function run(name, { width, height, theme, photo, message, auto, format })
   try {
     await page.goto(`${url}?t=0`, { waitUntil: 'commit' }); await page.waitForFunction('window.__ready'); log(`${name}：開好`)
 
-    for (const id of ['island', 'sunset', 'orchard', theme]) {
+    for (const id of ['island', 'sunset', 'orchard', 'y2k', theme]) {
       const got = await page.evaluate((id) => { document.querySelector(`#ui .pc-themes input[value="${id}"]`).click(); window.__step(0.1); return document.documentElement.dataset.theme }, id)
       assert.equal(got, id, '點色票要換主題')
     }
@@ -31,7 +31,7 @@ async function run(name, { width, height, theme, photo, message, auto, format })
 
     // 測試照片當場畫：左半紅、右半藍，存檔後看得出有沒有左右相反
     const data = await page.evaluate(([w, h]) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); x.fillStyle = '#e01010'; x.fillRect(0, 0, w / 2, h); x.fillStyle = '#1030e0'; x.fillRect(w / 2, 0, w / 2, h); return c.toDataURL('image/png').split(',')[1] }, photo)
-    await page.setInputFiles('input[type=file]', { name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
+    await page.setInputFiles('#photo', { name: 'test.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') })
     await page.waitForFunction("window.__flow.mode === 'frame'"); await step(1.5)
     const size = page.locator('#ui .pk-size input:checked'); assert.equal(await size.inputValue(), auto, '要照照片形狀先選好尺寸')
     if (format !== auto) await page.locator(`#ui .pk-size input[value=${format}]`).check()
@@ -56,6 +56,15 @@ async function run(name, { width, height, theme, photo, message, auto, format })
     assert.ok(px.ink > 800, `明信片上要有寫的字：${px.ink}`)
     log(`${name}：存檔正確`)
 
+    // 貼紙：貼一張內建的、放一張自己的，存進明信片的畫面要變
+    const look = () => page.evaluate(() => { const c = window.__flow.canvas, d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 60 && d[i + 1] > 200 && d[i + 2] < 60) n++; return n })
+    const before = await look()
+    await page.getByRole('button', { name: '貼紙', exact: true }).click(); await page.locator('[data-pick=heart-pink]').click()
+    const green = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#14e01e'; x.beginPath(); x.arc(150, 150, 90, 0, 7); x.fill(); return c.toDataURL().split(',')[1] })
+    await page.setInputFiles('.ps input[type=file]', { name: 'mine.png', mimeType: 'image/png', buffer: Buffer.from(green, 'base64') }); await page.locator('.ps-own').waitFor()
+    await page.waitForFunction("document.querySelectorAll('.ps-s').length === 2"); await page.getByRole('button', { name: '完成' }).click(); await page.waitForTimeout(300)
+    assert.ok(await look() > before + 5000, '自己的貼紙要出現在明信片上'); log(`${name}：貼紙正常`)
+
     await page.getByRole('button', { name: '返回' }).click(); assert.equal(await step(0.5), 'home', '要回得了首頁')
     assert.deepEqual(errors, [], '不能有網頁錯誤'); log(`${name}：通過`)
   } catch (e) { failed++; console.error(`${name}：失敗\n`, e.message, errors); await page.screenshot({ path: `輸出/測試失敗_${name}.png`, timeout: 60000 }).catch(() => {}) } finally { await page.close() }
@@ -63,7 +72,7 @@ async function run(name, { width, height, theme, photo, message, auto, format })
 
 const CASES = {
   電腦橫式: { width: 960, height: 540, theme: 'orchard', photo: [1200, 800], message: '今天的海好藍，下次一起來', auto: 'land', format: 'land' },
-  手機直式: { width: 390, height: 844, theme: 'sunset', photo: [800, 1200], message: 'Wish you were here', auto: 'tall', format: 'story' },
+  手機直式: { width: 390, height: 844, theme: 'y2k', photo: [800, 1200], message: 'Wish you were here', auto: 'tall', format: 'story' },
 }
 const pick = process.argv[2] // 只跑一種：npm test -- 手機直式
 if (pick && !CASES[pick]) throw new Error(`沒有這個測試：${pick}`)

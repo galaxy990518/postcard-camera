@@ -15,6 +15,7 @@ export const LIGHTS = {
   orchard: { sun: '#fff3de', sunI: 2.35, pos: [-3.6, 5.6, 6.6], rim: '#ffb347', rimI: 1.5, rimPos: [5, 3, -4], sky: '#fff0d0', ground: '#ff8a00', hemi: 0.3, env: 0.78, sat: 0.8 },
   island: { sun: '#fffaf0', sunI: 2.35, pos: [-3.2, 6.0, 6.2], rim: '#8ff4ff', rimI: 1.6, rimPos: [5, 3.5, -4], sky: '#f0fcff', ground: '#8fd6d2', hemi: 0.3, env: 0.74, sat: 0.42 },
   sunset: { sun: '#fff6e6', sunI: 2.35, pos: [-3.8, 5.0, 6.4], rim: '#ff4fa8', rimI: 2.4, rimPos: [5, 2.5, -4], sky: '#fff2ee', ground: '#ff9a8a', hemi: 0.32, env: 0.74, sat: 0.42 },
+  y2k: { sun: '#ffffff', sunI: 2.35, pos: [-3.6, 5.6, 6.4], rim: '#5fe0ff', rimI: 2.6, rimPos: [5, 3, -4], sky: '#eaf0ff', ground: '#ff8ad6', hemi: 0.34, env: 0.84, sat: 0.72 },
 }
 
 function gradient(ctx, stops) { const g = ctx.createLinearGradient(0, 0, 0, H); for (const [el, c] of stops) g.addColorStop((90 - el) / 180, c); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H) }
@@ -64,6 +65,13 @@ const PAINT = {
     yield; box(ctx, 104, 136, -30, 30, 26, '#3a0c58')
     panes(ctx, -62, -20, 14, 58, 2, 2, '#b0308c'); box(ctx, 44, 57, -6, 56, 8); box(ctx, 160, 171, 0, 56, 8)
   },
+}
+
+// 明亮的藍天和粉色地面，幾條乾淨的大燈；暗的地方是丁香紫，果凍和金屬才不會冷硬
+PAINT.y2k = function* (ctx) {
+  gradient(ctx, [[90, '#4f7dff'], [50, '#58b4ff'], [20, '#a4ecff'], [3, '#f6fdff'], [0, '#ffe6f8'], [-6, '#ff8fd6'], [-35, '#ff7ccb'], [-90, '#c08cff']])
+  yield; box(ctx, 96, 140, -30, 46, 30, '#8a5cf0'); box(ctx, -152, -114, -26, 40, 30, '#9a5cf0'); yield
+  box(ctx, -68, -18, 14, 62, 14); box(ctx, 40, 56, -10, 60, 10); box(ctx, 158, 172, -5, 60, 10); box(ctx, -180, -174, -5, 60, 10)
 }
 
 export function* paintEnvironment(id) {

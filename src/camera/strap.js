@@ -50,7 +50,8 @@ export function buildStrap(m) {
   mesh(seat(lathe([[0.02, -0.01], [0.062, -0.01, 0.02], [0.088, 0.04, 0.02], [0.088, hl, 0.012], [0.05, hl - 0.004, 0, 0.3]].map(([r, z, ...x]) => [r, z, ...x]), 40).scale(1, 1.05, 1)), m.crimp, cord)
   mesh(merge([seat(lathe([[0.08, 0.05], [0.095, 0.05, 0.005], [0.095, 0.072, 0.005], [0.08, 0.072]], 40).scale(1, 1.05, 1)), move(torus(0.03, 0.011, 20, 8).rotateY(0.7), top.x - 0.012, top.y + 0.02, 0)]), m.polish, cord)
   const pts = [[2.352, 0.41], [2.4, 0.32], [2.475, 0.06], [2.475, -0.28], [2.42, -0.64], [2.46, -0.92], [2.63, -1.03], [2.83, -0.94], [2.925, -0.66], [2.88, -0.3], [2.74, 0.04], [2.56, 0.27], [2.425, 0.375], [2.362, 0.42]]
-  mesh(rope(pts.map(([x, y], i) => local(x, y > 0.3 ? y : 0.3 + (y - 0.3) * 0.9, -0.008 + ((2.4 - x) * 0.6 + (i < 6 ? 0.03 : -0.03)) * clamp((Math.min(i, 13 - i) - 0.4) / 2))), 0.057), m.strap, cord)
+  const path = pts.map(([x, y], i) => local(x, y > 0.3 ? y : 0.3 + (y - 0.3) * 0.9, -0.008 + ((2.4 - x) * 0.6 + (i < 6 ? 0.03 : -0.03)) * clamp((Math.min(i, 13 - i) - 0.4) / 2)))
+  const braided = mesh(rope(path, 0.057), m.strap, cord)
 
   // 吊飾這一組：小鍊子
   const cz = 0.05, chain = []
@@ -87,8 +88,8 @@ export function buildStrap(m) {
   const lag = V3(), lagV = V3(), plane = new THREE.Plane(), hand = V3()
   let held = null, reach = 1
   return {
-    group, cord, charm, bendOut: lag, geos,
-    setTheme(kind) { for (const k in kinds) kinds[k].visible = k === kind },
+    group, cord, charm, hang, bendOut: lag, geos, curve: new THREE.CatmullRomCurve3(path, false, 'centripetal'),
+    setTheme(kind) { for (const k in kinds) { kinds[k].visible = k === kind; kinds[k].userData.off = k !== kind } braided.visible = kind !== 'butterfly'; braided.userData.off = !braided.visible },
     grab(name, ray, point) { held = parts[name]; plane.setFromNormalAndCoplanarPoint(ray.direction, point); hand.copy(point); pw.copy(PIVOT).applyMatrix4(group.matrixWorld); reach = Math.max(0.25, point.distanceTo(pw)) },
     pull(ray) { if (held && ray.intersectPlane(plane, t)) hand.copy(t) },
     release() { held = null },

@@ -12,9 +12,10 @@ import { buildStrap } from './strap.js'
 import { createPlay } from './play.js'
 import { createViewfinder } from './viewfinder.js'
 import { createPrinter } from './print.js'
+import { createY2k } from './y2k.js'
 
-const CAP = { orchard: new THREE.Color(0.7, 0.64, 0.6), island: new THREE.Color(0.7, 0.66, 0.62), sunset: new THREE.Color(0.7, 0.67, 0.72) }
-const CAP_EDGE = { orchard: [0.62, 0.3, 0.13], island: [0.6, 0.38, 0.24], sunset: [0.62, 0.3, 0.36] } // 頂蓋側對觀眾時的加深色
+const CAP = { orchard: new THREE.Color(0.7, 0.64, 0.6), island: new THREE.Color(0.7, 0.66, 0.62), sunset: new THREE.Color(0.7, 0.67, 0.72), y2k: new THREE.Color(1, 1, 1) }
+const CAP_EDGE = { orchard: [0.62, 0.3, 0.13], island: [0.6, 0.38, 0.24], sunset: [0.62, 0.3, 0.36], y2k: [0.5, 0.4, 0.9] } // 頂蓋側對觀眾時的加深色
 
 export function createCamera({ renderer }) {
   // group 給外面用；inner 是真的相機，快門的後座力只動 inner，花靠 anchors.lens 跟上
@@ -28,8 +29,8 @@ export function createCamera({ renderer }) {
     // 同一組、同材質的零件合併成一個，減少繪製次數
     const collect = (build, parent, shadow) => { const bag = {}; build((k, g) => (bag[k] ??= []).push(g)); for (const k in bag) mesh(merge(bag[k]), m[k], parent, shadow); return parent }
     const shell = buildShell()
-    mesh(shell.cap, m.cap)
-    mesh(merge([shell.body, buildGrip(), buildBezel()]), m.body)
+    mesh(shell.cap, m.cap).userData.skin = 'cap'
+    mesh(merge([shell.body, buildGrip(), buildBezel()]), m.body).userData.skin = 'body'
     collect(buildDetails, inner)
     const axis = sub(LENS.x, LENS.y, 0, inner), lens = {}
     for (const k in LENS_PARTS) lens[k] = collect(LENS_PARTS[k], sub(0, 0, 0, axis))
@@ -37,7 +38,7 @@ export function createCamera({ renderer }) {
     const dial = collect(buildDial, sub(DIAL.x, HY, DIAL.z, inner))
     const wheel = collect(buildWheel, sub(WHEEL.x, WHEEL.y, -0.5, inner)), dot = collect(buildDot, sub(DOT.x, DOT.y, -0.5, inner))
     const eye = collect(buildEye, sub(EYE.x, EYE.y, EYE.z, inner), false)
-    const lids = [1, -1].map((dir) => { const l = mesh(buildLid(), m.body, inner, false); l.position.set(FINDER.x, FINDER.y + dir * 0.1, 0.475); l.userData.dir = dir; return l })
+    const lids = [1, -1].map((dir) => { const l = mesh(buildLid(), m.body, inner, false); l.position.set(FINDER.x, FINDER.y + dir * 0.1, 0.475); l.userData.dir = dir; l.userData.skin = 'body'; return l })
     mesh(finderGlass(), m.glass, inner, false).renderOrder = 4
     mesh(flashBowl(), m.glow, inner, false)
     mesh(flashCover(), m.prism, inner, false).renderOrder = 4
@@ -53,7 +54,18 @@ export function createCamera({ renderer }) {
   const shadows = (min) => { parts.forEach((o) => { o.castShadow = casts(o, min) }); strapMeshes.forEach((o) => { o.castShadow = casts(o, min) }) }
   shadows(0.25)
 
-  let quality = 'high'
+  let quality = 'high', extra = null, theme = ''
+  const makeExtra = () => createY2k({ env: studio.get('y2k'), inner, strap, button, dial, wheel, dot })
+  // Y2K 換一套果凍外殼和上蓋材質，加上專屬零件；換走就收掉
+  function dress(id) {
+    const on = id === 'y2k'
+    parts.forEach((o) => { if (o.userData.skin === 'body') o.material = on ? m.pearlBody : m.body; else if (o.userData.skin === 'cap') o.material = on ? m.jellyCap : m.cap })
+    if (on && !extra) { setDetail(LEVEL[quality].detail); extra = makeExtra(); setDetail(1) }
+    if (!on && extra) { extra.dispose(); extra = null }
+    halo.material.map = extra ? extra.flare : flareTex
+    light.color.set(on ? '#ffd8f6' : '#fff4e2'); m.glow.emissive.set(on ? '#ffbdf0' : '#ffffff'); m.glow.color.set(on ? '#c9b6ff' : '#8d8a86')
+    m.black.color.set(on ? '#2c0a48' : '#050508'); m.gloss.color.set(on ? '#3a1060' : '#050507')
+  }
   const LEVEL = { high: { detail: 1, min: 0.25 }, mid: { detail: 0.68, min: 0.6 }, low: { detail: 0.42, min: 0.9 } }
   function setQuality(q) {
     const l = LEVEL[q]; if (!l || q === quality) return
@@ -62,6 +74,7 @@ export function createCamera({ renderer }) {
     rope.group.traverse((o) => o.isMesh && ropes.push(o))
     const swap = (to, from) => to.forEach((o, i) => { o.geometry.dispose(); o.geometry = from[i].geometry })
     swap(parts, fresh.parts); swap(strapMeshes, ropes); glass.rebuild()
+    if (extra) { extra.dispose(); extra = null; extra = makeExtra(); halo.material.map = extra.flare }
     setDetail(1); shadows(l.min); fanOn.value = q === 'low' ? 0 : 1
   }
 
@@ -85,7 +98,7 @@ export function createCamera({ renderer }) {
   }
   function warm(renderer, scene, eye) {
     const saved = []
-    for (const root of [group, printer.card]) root.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = o.material?.type === 'MeshBasicMaterial' && !o.material.map ? o.visible : true; /* 點擊範圍維持看不見 */ o.frustumCulled = false })
+    for (const root of [group, printer.card]) root.traverse((o) => { saved.push([o, o.visible, o.frustumCulled]); o.visible = o.userData.off || (o.material?.type === 'MeshBasicMaterial' && !o.material.map) ? o.visible : true; /* 點擊範圍和別套主題的零件維持看不見 */ o.frustumCulled = false })
     for (const on of [true, false]) { light.visible = on; renderer.render(scene, eye) }
     saved.forEach(([o, v, f]) => { o.visible = v; o.frustumCulled = f })
     warmed = true; light.visible = false
@@ -110,26 +123,27 @@ export function createCamera({ renderer }) {
     getQuality: () => quality,
     setTheme(id) {
       const t = THEMES[id]; if (!t) return
-      mats.setEnv(studio.get(id))
+      mats.setEnv(studio.get(id)); theme = id; strap.setTheme(t.charm); dress(id)
       m.body.color.set(t.body).multiplyScalar(id === 'sunset' ? 0.95 : 0.84); m.cap.color.set(t.cap).multiply(CAP[id]) // 主光很強，先壓一點才不會洗白
-      for (const k of ['metal', 'polish', 'knurl']) m[k].color.set(t.metal).multiplyScalar(id === 'orchard' ? 1 : 0.62)
+      for (const k of ['metal', 'polish', 'knurl']) m[k].color.set(t.metal).multiplyScalar(id === 'orchard' ? 1 : id === 'y2k' ? 0.78 : 0.62)
       mats.setCapEdge(...CAP_EDGE[id])
-      m.mark.color.set(id === 'sunset' ? t.button : id === 'orchard' ? t.button : t.body)
+      m.metal.roughness = id === 'y2k' ? 0.17 : 0.34
+      m.mark.color.set(id === 'island' ? t.body : t.button)
       const gold = id === 'orchard'
       m.crimp.color.set(gold ? t.strap[0] : t.metal); m.crimp.metalness = gold ? 0 : 1; m.crimp.roughness = gold ? 0.3 : 0.16
-      mats.paintStrap(...t.strap); idle.paint(id); strap.setTheme(t.charm); glass.setTheme(id)
+      mats.paintStrap(...t.strap); idle.paint(id); glass.setTheme(id)
     },
     // 傳 null 會回到關機的深色玻璃。圖的比例請用 2.76:1.79，才不會變形
     setScreenTexture(texture) { play.screen(texture ?? null) },
     pressShutter: play.pressShutter, press: play.press, drag: play.drag, release: play.release, hover: play.hover, state: play.state,
     update(dt, time) {
-      printer.update(dt); view.update(dt); play.update(dt, time)
+      printer.update(dt); view.update(dt); play.update(dt, time); extra?.update(time)
       if (warmed) light.visible = light.intensity > 0.05
       // 背面朝外看不到時不畫
       const front = inner.matrixWorld.elements[10] > 0.35 * group.getWorldScale(tmp).z
       wheel.visible = dot.visible = screenMesh.visible = !front; view.hide(front)
     },
-    dispose() { view.dispose(); printer.dispose(); [...parts, ...strapMeshes].forEach((o) => o.geometry.dispose()); glass.dispose(); iris.dispose(); strap.dispose(); play.dispose(); idle.t.dispose(); flareTex.dispose(); halo.material.dispose(); light.dispose(); mats.dispose(); studio.dispose() },
+    dispose() { extra?.dispose(); view.dispose(); printer.dispose(); [...parts, ...strapMeshes].forEach((o) => o.geometry.dispose()); glass.dispose(); iris.dispose(); strap.dispose(); play.dispose(); idle.t.dispose(); flareTex.dispose(); halo.material.dispose(); light.dispose(); mats.dispose(); studio.dispose() },
   }
   return api
 }

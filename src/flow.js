@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { createAlbum } from './postcard/album.js'
 import { FORMATS, DEFAULT_FORMAT, suit } from './postcard/formats.js'
-import { drawPostcard, loadFonts, createPostcardUI } from './postcard/index.js'
+import { drawPostcard, drawStickers, createDecorator, loadFonts, createPostcardUI } from './postcard/index.js'
 
 const TAU = Math.PI * 2
 // 位置、旋轉、縮放；背面是 yaw = π，印出時繼續往同方向轉回正面
@@ -23,13 +23,13 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   Object.assign(flash.style, { position: 'fixed', inset: 0, background: '#fff', opacity: 0, pointerEvents: 'none', zIndex: 5 }); document.body.append(flash)
   let white = 0
 
-  const picker = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); document.body.append(picker)
+  const picker = Object.assign(document.createElement('input'), { type: 'file', id: 'photo', accept: 'image/*', hidden: true }); document.body.append(picker)
   picker.addEventListener('change', () => { const f = picker.files[0]; picker.value = ''; if (f) open(f) })
   const pick = () => picker.click()
 
   const ui = createPostcardUI({
     onZoom: (v) => cam.setZoom?.(v), onFormat: (id) => { chosen = true; setFormat(id) }, onShoot: shoot, onRepick: pick, onHome: () => go('home'),
-    onMessage: (t) => { message = t; redraw(true) }, onSave: save, onAgain: () => go('frame'),
+    onMessage: (t) => { message = t; redraw(true) }, onSave: save, onDecorate: decorate, onAgain: () => go('frame'),
   })
   function setFormat(id) { if (!FORMATS[id]) return; format = id; ui.setFormat?.(id); cam.setRatio?.(FORMATS[id].ratio) }
   const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}` }
@@ -44,7 +44,11 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   }
   const keepSoon = () => { clearTimeout(keepTimer); keepTimer = setTimeout(keep, 900) }
   let shot = null // 按下快門那一刻的構圖和日期
-  const paint = () => drawPostcard(canvas, { photo, crop: shot.crop, theme: theme(), message, date: shot.date, format: shot.format })
+  let stickers = []
+  const plain = (to) => drawPostcard(to, { photo, crop: shot.crop, theme: theme(), message, date: shot.date, format: shot.format })
+  const paint = () => { plain(canvas); if (stickers.length) drawStickers(canvas, stickers) }
+  const decorator = createDecorator({ loadFonts, onOpen: () => { covered = true }, onClose: () => { covered = false; redraw(false) } })
+  function decorate() { if (mode === 'result' && shot) { const c = document.createElement('canvas'); plain(c); decorator.open(c, stickers) } }
   async function redraw(fonts) { if (!shot) return; paint(); cam.refreshCard?.(); if (fonts) { const m = message; await loadFonts(m); if (m === message && shot) { paint(); cam.refreshCard?.() } } if (mode === 'result') keepSoon() }
 
   async function open(file) {
@@ -77,7 +81,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   async function shoot() {
     if (mode !== 'frame' || !photo) return
     const id = ++job
-    shot = { id: `${Date.now()}`, crop: cam.getCrop?.() ?? { x: 0, y: 0, w: 1, h: 1 }, date: today(), format }
+    shot = { id: `${Date.now()}`, crop: cam.getCrop?.() ?? { x: 0, y: 0, w: 1, h: 1 }, date: today(), format }; stickers = []
     white = 1; cam.pressShutter(); go('print')
     await Promise.all([loadFonts(message + shot.date), wait(1.35)]); if (id !== job) return
     paint(); plants.burst?.()
@@ -123,7 +127,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
     intro() { cur.splice(0, 7, 0.6, -5.2, -1.5, 0.9, -0.42 - Math.PI * 1.6, 0.35, 0.55); age = 0 },
     setFormat, get format() { return format },
     say(t) { message = t; return redraw(true) },
-    setTheme(id) { ui.setTheme?.(id); album.setTheme?.(id); redraw(false) },
+    setTheme(id) { ui.setTheme?.(id); album.setTheme?.(id); decorator.setTheme(id); redraw(false) },
     // home 是首頁這一格該有的姿勢；其他模式用 POSES
     update(rig, home, ndc, dt, time) {
       for (let i = waits.length; i--;) if ((waits[i].s -= dt) <= 0) waits.splice(i, 1)[0].ok()

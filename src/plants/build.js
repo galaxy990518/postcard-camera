@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import * as S from './species.js'
 import * as X from './textures.js'
 import * as M from './materials.js'
+import * as Y from './candy.js'
+import { gelMat, filmMat } from './gel.js'
 import { rng, mix, smooth, merge, gridIndex, pack, col, V } from './util.js'
 
 // hero 畫面座標 → 植物群組座標（鏡頭口為原點）。數字和 app.js 的鏡頭、hero 姿勢一致
@@ -47,11 +49,21 @@ const baseKind = (k) => ({ hibS: 'hibiscus', orangeS: 'orange' }[k] ?? k.replace
 const FALL = { hibiscus: '#ff2592', coral: '#ff4236', sunny: '#ffc400', blossom: '#ffffff', plumeria: '#fff3c4', poppy: '#3f82ff', clematis: '#8a1ce0', iris: '#9430ec', pinky: '#ff2f98', bud: '#fff8ea', plumbud: '#ffe27a', hibbud: '#f0203c', violetbud: '#8c28dc', pinkbud: '#ff2a86' }
 const HEAVY = { half: 1, orange: 1, slice: 0.8 }
 
+// 千禧花束（kit: 'candy'）：全部是充氣、鉻、果凍的造型，共用一個材質，顏色由 color 決定
+const CANDY = { star: Y.star, heart: Y.heart, flower: Y.flower, fly: Y.butterfly, bow: Y.bow, cherry: Y.cherry, bubble: Y.bubble }
+Object.assign(BUILD, CANDY); HEAVY.cherry = 1
+const candy = (size, off, make) => ({ size, off, variants: 1, candy: true, make })
+Object.assign(SMALL, {
+  beadS: candy(0.08, 0.088, () => Y.bead({})), beadP: candy(0.08, 0.088, () => Y.bead({ kind: 2 })), bubbleS: candy(0.12, 0.13, () => Y.bubble({})),
+})
+const CANDY_LEAF = { gem: ['#28c8ff', '#a56bff'], foil: ['#ffffff'] }
+
 export function buildTheme(id, layout) {
   const root = new THREE.Group(); root.name = `plants-${id}`
   const trash = [], keep = (x) => (trash.push(x), x), mats = {}
   const textured = (t) => { Object.values(t).forEach(keep); return t }
   const mat = (kind, slot) => {
+    if (layout.kit) return (mats[slot === 'film' ? 'film' : 'gel'] ??= keep(slot === 'film' ? filmMat() : gelMat()))
     const k = slot === 'petals' ? kind : slot === 'parts' ? 'parts' : `${slot}-${kind === 'slice' ? 'lemon' : kind === 'half' ? 'grapefruit' : 'orange'}`
     return (mats[k] ??= keep(slot === 'petals' ? M.petalMat(textured(X.petalTexture(PETALS[kind].t)), PETALS[kind].m)
       : slot === 'parts' ? M.partMat()
@@ -95,6 +107,7 @@ export function buildTheme(id, layout) {
         p0 = V(b.root[0] * 0.2 - 0.22, b.root[1] * 0.25 - 0.14, -0.62); /* 都從左下那叢葉子後面出發，莖尖才不會露在玻璃上 */ p3 = fromHero(b.end); dEnd = dirHero(b.dir); const D = p3.distanceTo(p0)
         p1 = b.via ? V(...b.via[0]) : V(b.root[0] * 1.15, b.root[1] * 1.15, Math.max(0.6, D * 0.36)); p2 = b.via ? fromHero(b.via[1]) : p3.clone().addScaledVector(dEnd, -D * 0.3)
       }
+      if (layout.knot) p0 = V(...layout.knot) // 莖全部從鏡頭口那顆大珍珠後面長出來
       const curve = new THREE.CubicBezierCurve3(p0, p1, p2, p3)
       point = (s) => { const p = curve.getPoint(s), w = Math.sin(Math.PI * s) * 0.018; p.x += Math.sin(s * 9 + wob[0]) * w; p.y += Math.sin(s * 8 + wob[1]) * w; return p }
     }
@@ -104,30 +117,30 @@ export function buildTheme(id, layout) {
     const tangent = (s) => point(Math.min(1, s + 0.01)).sub(point(Math.max(0, s - 0.01))).normalize()
     let a = V(0, 1, 0)
     for (let i = 0; i <= rings; i++) {
-      const s = i / rings, p = point(s), t = tangent(s); a.addScaledVector(t, -a.dot(t)).normalize(); const c = new THREE.Vector3().crossVectors(t, a), r = thick * mix(1.25, b.vine ? 0.35 : 0.8, s) * (b.vine ? 1 : mix(0.04, 1, smooth(0, 0.34, s))) * (1 + 0.06 * Math.sin(s * 40 + wob[0]))
+      const s = i / rings, p = point(s), t = tangent(s); a.addScaledVector(t, -a.dot(t)).normalize(); const c = new THREE.Vector3().crossVectors(t, a), r = thick * mix(1.25, b.vine ? 0.35 : 0.8, s) * (b.vine ? 1 : mix(layout.kit ? 0.5 : 0.04, 1, smooth(0, 0.34, s))) * (1 + 0.06 * Math.sin(s * 40 + wob[0]))
       br.ringS.push(s); br.ctr.push(p)
       for (let k = 0; k <= sides; k++) { const th = k / sides * Math.PI * 2, n = a.clone().multiplyScalar(Math.cos(th)).addScaledVector(c, Math.sin(th)); br.nrm.push(n); br.pts.push(p.clone().addScaledVector(n, r)) }
     }
     const host = (s, dir, up, o) => { const h = { s, base: point(s), quat: quat(dir, up), scale: o.scale ?? 1, f: o.f, z: o.z ?? 0.16, lag: o.lag ?? 1, obj: null, insts: null, pop: 0, popV: 0, q: new THREE.Quaternion(), p: new THREE.Vector3() }; br.hosts.push(h); return h }
-    const mark = (h, kind, r, off, bud) => { // 可以點的花果
-      const fruit = !!HEAVY[baseKind(kind)]; h.bloom = { r, off, fruit, bud, color: FALL[baseKind(kind)] ?? '#ffffff', petals: bud ? 2 : r > 0.3 ? 7 : r > 0.17 ? 5 : 3 }
+    const mark = (h, kind, r, off, bud, color) => { // 可以點的花果
+      const fruit = !!HEAVY[baseKind(kind)]; h.bloom = { r, off, fruit, bud, color: color ?? FALL[baseKind(kind)] ?? '#ff5ab8', petals: bud ? 2 : r > 0.3 ? 7 : r > 0.17 ? 5 : 3 }
       count[bud ? '花苞' : b.vine ? '藤上小花' : fruit ? '果實' : '花']++
     }
     const put = (kind, opt, s, dir, up, stalk) => {
       const sm = SMALL[kind]
       if (sm) {
         const v = small[kind] ??= Array.from({ length: sm.variants }, () => []), k = Math.floor(R() * sm.variants), size = opt.L ?? opt.r ?? sm.size, sc = size / sm.size, fruit = kind === 'orangeS'
-        const h = host(s, dir, up, { scale: sc, f: fruit ? 1.3 : mix(3.4, 2.3, Math.min(1, size / 0.25)), z: 0.13, lag: fruit ? 1.3 : 1 }); h.tint = R(); v[k].push(h)
-        mark(h, kind, size * (sm.bud ? 0.75 : 0.9), (sm.stalk ?? 0) + (sm.bud ? 0.3 : fruit ? 0.19 : 0.03), sm.bud); br.samples.push({ s, h, off: V(0, 0, h.bloom.off * sc), r: size * 0.8 }); return
+        const h = host(s, dir, up, { scale: sc, f: fruit ? 1.3 : mix(3.4, 2.3, Math.min(1, size / 0.25)), z: 0.13, lag: fruit ? 1.3 : 1 }); h.tint = R(); h.color = opt.color; v[k].push(h)
+        mark(h, kind, size * (sm.bud ? 0.75 : 0.9), sm.off ?? (sm.stalk ?? 0) + (sm.bud ? 0.3 : fruit ? 0.19 : 0.03), sm.bud, h.color); br.samples.push({ s, h, off: V(0, 0, h.bloom.off * sc), r: size * 0.8 }); return
       }
       const parts = BUILD[kind](opt), g = new THREE.Group()
-      for (const slot of ['petals', 'rind', 'flesh', 'parts']) if (parts[slot]) {
+      for (const slot of ['petals', 'rind', 'flesh', 'parts', 'gel', 'film']) if (parts[slot]) {
         let geo = keep(parts[slot]); if (stalk) geo.translate(0, 0, stalk)
-        const m = new THREE.Mesh(geo, mat(kind, slot)); g.add(add(m, slot !== 'parts'))
+        const m = new THREE.Mesh(geo, mat(kind, slot)); g.add(add(m, slot !== 'parts' && slot !== 'film'))
       }
       if (stalk) { const geo = keep(S.stalk(stalk, thick * 0.6)), m = new THREE.Mesh(geo, mat(kind, 'parts')); g.add(add(m)) }
       const heavy = HEAVY[kind] ?? 0; br.heavy = Math.max(br.heavy, heavy)
-      const h = host(s, dir, up, { f: heavy ? 0.95 : mix(3.2, 1.5, Math.min(1, parts.reach / 0.7)), z: heavy ? 0.1 : 0.14, lag: heavy ? 1.3 : 0.8 }); h.obj = g; root.add(g); mark(h, kind, parts.reach * 0.9, (stalk ?? 0) + parts.reach * (heavy ? (kind === 'half' ? 0.8 : 1.2) : 0.15))
+      const h = host(s, dir, up, { f: heavy ? 0.95 : mix(3.2, 1.5, Math.min(1, parts.reach / 0.7)), z: heavy ? 0.1 : 0.14, lag: heavy ? 1.3 : 0.8 }); h.obj = g; root.add(g); mark(h, kind, parts.reach * 0.9, (stalk ?? 0) + parts.reach * (heavy ? (kind === 'half' ? 0.8 : 1.2) : layout.kit ? 0.4 : 0.15), false, opt.color)
       br.samples.push({ s, h, off: V(0, 0, parts.reach * (heavy ? 1 : 0.3) + (stalk ?? 0)), r: parts.reach * 0.85 })
     }
     if (b.head) { const [kind, o] = b.head; put(kind, o, 1, face, o.up ? dirHero(o.up) : viewer.clone().applyAxisAngle(face, o.roll ?? R() * 6)) }
@@ -150,7 +163,7 @@ export function buildTheme(id, layout) {
       for (let i = 0; i < n; i++) { const s = mix(lo, 0.98, (i + R.range(0.1, 0.7)) / n), { nm, dir } = around(s, i, b.vine ? 0.22 : 0.28), sz = size * R.range(0.75, 1.2); addLeaf(type ?? layout.leaf, Object.assign(host(s, dir, nm.add(V(R.range(-0.3, 0.3), R.range(-0.1, 0.4), 0)), { scale: sz, f: mix(3, 1.8, sz), lag: 1.1 }), { tint: R(), dim: b.ring?.[1] < 0.5 ? 0.8 : 1 })) }
       for (const [kind, m, sz] of b.mini ?? []) for (let i = 0; i < m; i++) { const s = b.vine ? mix(0.2, 0.99, (i + R.range(0.2, 0.8)) / m) : R.range(0.7, 0.88), { nm, dir } = around(s, i + (kind.length % 2), 0.9); put(kind, { L: sz * R.range(0.85, 1.15) }, s, dir, nm.applyAxisAngle(dir.clone().normalize(), R() * 6)) }
     }
-    if (!b.ring && !b.vine) for (const s of [0.31, 0.39]) { // 鏡頭深處的暗葉，把莖的根部藏起來
+    if (!b.ring && !b.vine && !layout.kit) for (const s of [0.31, 0.39]) { // 鏡頭深處的暗葉，把莖的根部藏起來
       const t = tangent(s), out = V(p3.x - p0.x, p3.y - p0.y, 0).normalize().applyAxisAngle(V(0, 0, 1), R.range(-1.3, 1.3))
       addLeaf(layout.leaf, Object.assign(host(s, out.multiplyScalar(0.55).add(t), viewer, { scale: R.range(0.3, 0.4), f: 2.6, lag: 1 }), { tint: R() * 0.2, dim: s < 0.35 ? 0.5 : 0.7 }))
     }
@@ -178,10 +191,11 @@ export function buildTheme(id, layout) {
   let nv = 0; for (const br of branches) { br.offset = nv; nv += (br.rings + 1) * (br.sides + 1) }
   const stemGeo = keep(new THREE.BufferGeometry()), stemIx = [[], [], []], colr = new Float32Array(nv * 3), c0 = col(layout.stem[0]), c1 = col(layout.stem[1])
   for (const { offset, rings, sides, vine } of branches) for (let i = 0; i <= rings; i++) for (let k = 0; k <= sides; k++) {
-    const q = offset + i * (sides + 1) + k, s = i / rings, c = c0.clone().lerp(c1, s).multiplyScalar(vine ? 1 : mix(0.02, 1, smooth(0.08, 0.42, s))); c.toArray(colr, q * 3)
+    const q = offset + i * (sides + 1) + k, s = i / rings, c = c0.clone().lerp(c1, s).multiplyScalar(vine || layout.kit ? 1 : mix(0.02, 1, smooth(0.08, 0.42, s))); c.toArray(colr, q * 3)
   }
   stemGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage)); stemGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage))
-  stemGeo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv), 1)); 
+  if (layout.kit) stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv).fill(1), 1)) // 果凍軟管
+  stemGeo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); if (!layout.kit) stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv), 1)); 
   for (const b of branches) gridIndex(b.sides, b.rings, [3, 6]).forEach((a, t) => { for (const i of a) stemIx[t].push(i + b.offset) }); stemGeo.userData = { ix: stemIx }
   const stem = new THREE.Mesh(stemGeo, mat('', 'parts')); stem.frustumCulled = false; root.add(add(stem, true, -2))
 
@@ -194,15 +208,15 @@ export function buildTheme(id, layout) {
     }
   }
   // 葉子：每種 3 個不同捲度，用實例重複
-  const pal = LEAVES[layout.leaf], leafTex = Object.keys(leaves).some((t) => t !== 'monstera') ? textured(X.leafTexture({ ...pal, seed: 21, pairs: layout.leaf === 'citrus' ? 10 : 8 })) : null
+  const pal = LEAVES[layout.leaf], leafTex = !layout.kit && Object.keys(leaves).some((t) => t !== 'monstera') ? textured(X.leafTexture({ ...pal, seed: 21, pairs: layout.leaf === 'citrus' ? 10 : 8 })) : null
   const leafM = leafTex && keep(M.leafMat(leafTex))
   for (const [type, hosts] of Object.entries(leaves)) {
-    const m = type === 'monstera' ? keep(M.leafMat(textured(X.monsteraTexture({ ...pal, seed: 22 })))) : leafM
-    const shapes = { citrus: [[0.2, 0.75, 0.55], [0.19, 1.25, 0.4], [0.215, 0.35, 0.7]], gloss: [[0.25, 0.8, 0.5], [0.23, 1.3, 0.35], [0.27, 0.4, 0.6]], dusk: [[0.21, 0.8, 0.5], [0.19, 1.3, 0.4], [0.23, 0.4, 0.7]], blade: [[0.07, 0.9, 0.8]], monstera: [[0, 0.6], [0, 1.0]] }[type]
+    const m = layout.kit ? mat('', 'gel') : type === 'monstera' ? keep(M.leafMat(textured(X.monsteraTexture({ ...pal, seed: 22 })))) : leafM
+    const shapes = { citrus: [[0.2, 0.75, 0.55], [0.19, 1.25, 0.4], [0.215, 0.35, 0.7]], gloss: [[0.25, 0.8, 0.5], [0.23, 1.3, 0.35], [0.27, 0.4, 0.6]], dusk: [[0.21, 0.8, 0.5], [0.19, 1.3, 0.4], [0.23, 0.4, 0.7]], blade: [[0.07, 0.9, 0.8]], monstera: [[0, 0.6], [0, 1.0]], gem: [[0.2, 0.25]], foil: [[0.17, 0.35]] }[type]
     for (const lowRes of [false, true]) shapes.forEach(([w, curl, fold], k) => { // 小葉用低面數
-      const mine = hosts.filter((h, i) => i % shapes.length === k && (type !== 'monstera' && h.scale < 0.45) === lowRes).sort((a, b) => b.scale * (b.dim ?? 1) + b.tint * 0.25 - a.scale * (a.dim ?? 1) - a.tint * 0.25); if (!mine.length) return // 大的排前面，減葉子時從最後面減
-      const geo = type === 'monstera' ? S.monstera({ seed: k + 1, curl }) : S.leaf({ w, curl, fold, wave: 0.016 + k * 0.007, seed: k * 3 + 1, serr: type === 'dusk' ? 0.05 : 0, low: lowRes })
-      instance([[geo, m]], mine, (h, c) => { const q = mix(0.72, 1.3, h.tint) * (h.dim ?? 1); c.setRGB(q * mix(0.9, 1.25, h.tint), q, q * 0.85) }, !lowRes, true)
+      const mine = hosts.filter((h, i) => i % shapes.length === k && (!layout.kit && type !== 'monstera' && h.scale < 0.45) === lowRes).sort((a, b) => b.scale * (b.dim ?? 1) + b.tint * 0.25 - a.scale * (a.dim ?? 1) - a.tint * 0.25); if (!mine.length) return // 大的排前面，減葉子時從最後面減
+      const geo = layout.kit ? Y.pad({ w, curl, kind: type === 'gem' ? 1 : 0 }) : type === 'monstera' ? S.monstera({ seed: k + 1, curl }) : S.leaf({ w, curl, fold, wave: 0.016 + k * 0.007, seed: k * 3 + 1, serr: type === 'dusk' ? 0.05 : 0, low: lowRes })
+      instance([[geo, m]], mine, (h, c) => { if (layout.kit) { const p = CANDY_LEAF[type]; return c.set(p[Math.floor(h.tint * p.length) % p.length]) } const q = mix(0.72, 1.3, h.tint) * (h.dim ?? 1); c.setRGB(q * mix(0.9, 1.25, h.tint), q, q * 0.85) }, !lowRes, true)
     })
   }
   // 小花、花苞、小果實
@@ -210,6 +224,7 @@ export function buildTheme(id, layout) {
     if (!mine.length) return
     const sm = SMALL[kind], g = sm.make(k), list = []; let parts = g.parts
     if (sm.stalk) { g.petals.translate(0, 0, sm.stalk); parts.translate(0, 0, sm.stalk); parts = merge([parts, S.stalk(sm.stalk, sm.size * 0.045)]) }
+    if (sm.candy) return instance([[g.gel ?? g.film, mat('', g.film ? 'film' : 'gel')]], mine, (h, c) => c.set(h.color ?? '#ffffff'), !g.film)
     if (g.petals) list.push([g.petals, mat(baseKind(kind), 'petals')]); if (g.rind) list.push([g.rind, mat('orange', 'rind')]); list.push([parts, mat('', 'parts')])
     instance(list, mine, (h, c) => { const q = mix(0.82, 1.08, h.tint); c.setRGB(q, q * mix(0.92, 1.06, (h.tint * 7) % 1), q) })
   })
@@ -218,6 +233,8 @@ export function buildTheme(id, layout) {
       quality.level = Math.max(0, LEVELS.indexOf(id)); for (const m of meshes) m.geometry.setDrawRange(...m.geometry.userData.ranges[quality.level])
       for (const t of trims) { t.keep = Math.max(1, Math.round(t.hosts.length * [1, 0.72, 0.5][quality.level])); t.mesh.count = now ? t.keep : t.hosts.length; t.hosts.forEach((h, i) => { h.want = i < t.keep ? 1 : 0; if (now) h.show = h.want }) }
     },
+    // 換走一陣子後把顯示卡裡的東西還回去；資料還在，切回來會自動重新上傳
+    release() { for (const x of trash) if (!x.isMaterial) x.dispose(); for (const m of instanced) m.dispose() },
     trim() { for (const t of trims) t.mesh.count = t.keep ?? t.hosts.length },
     stats: () => { const n = (m, t) => m.geometry.userData.ranges[t][1] / 3 * (m.isInstancedMesh ? m.count : 1), sum = (l, t) => Math.round(l.reduce((s, m) => s + n(m, t), 0)); return { triangles: sum(meshes, quality.level), 影子: sum(meshes.filter((m) => m.castShadow), 2), ...count, 繪製次數: meshes.length, 避開穿插: fixed, 投影子: meshes.filter((m) => m.castShadow).length, leaves: Object.values(leaves).flat().filter((h) => h.want !== 0).length, branches: branches.length } }, dispose: () => trash.forEach((x) => x.dispose()) }
 }

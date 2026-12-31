@@ -85,7 +85,7 @@ const FRAG = /* glsl */`
     #include <colorspace_fragment>
   }`
 export const COATS = {
-  orchard: ['#1470ff', '#4a10e6', '#0fa8ff'], island: ['#12b8ff', '#1f5bff', '#ff4fc4'], sunset: ['#c034ff', '#ff2f9e', '#3a6bff'],
+  orchard: ['#1470ff', '#4a10e6', '#0fa8ff'], y2k: ['#ff3fc8', '#8b2bff', '#27d8ff'], island: ['#12b8ff', '#1f5bff', '#ff4fc4'], sunset: ['#c034ff', '#ff2f9e', '#3a6bff'],
 }
 export function buildGlass(glassMat) {
   const group = new THREE.Group()

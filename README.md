@@ -21,3 +21,7 @@ node scripts/shot.mjs "index.html?t=1" 輸出/首頁.png   # 截圖
 ## 明信片尺寸、分享預覽圖和圖示
 - 五種尺寸：橫式、直式、方形、限動、寬幅，都在 `src/postcard/formats.js`。照片放進來會先選最不會裁到的一種。
 - 分享預覽圖和圖示在 `public/`。首頁樣子改了，跑 `node scripts/share.mjs` 重新產生（小圖示 `favicon.svg` 是手畫的，不會被蓋掉）。
+
+## 主題和貼紙
+- 四套主題：千禧泡泡（預設）、桃紅海島、檸檬晚霞、鈷藍果園。
+- 貼紙：內建 28 張在 `src/postcard/stickers.js`；使用者放的圖檔只存在自己的瀏覽器，不上傳。

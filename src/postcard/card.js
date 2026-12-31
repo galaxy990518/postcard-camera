@@ -5,6 +5,7 @@ import { THEMES, DEFAULT_THEME } from '../themes.js'
 import { rng } from '../world/util.js'
 import { STAMP, SPRIG } from './art.js'
 import { FORMATS, DEFAULT_FORMAT } from './formats.js'
+import * as y2k from './y2k.js'
 
 export const MAX_CHARS = 30
 const KAI = '"LXGW WenKai TC", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Apple Color Emoji", "Noto Color Emoji", sans-serif', BLACK = '"Archivo Black", sans-serif'
@@ -118,12 +119,23 @@ function layout(c, text, TEXT) {
 const pad = (n) => String(n).padStart(2, '0')
 const day = (d) => (d instanceof Date ? `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}` : String(d ?? ''))
 
+// 千禧泡泡：照片墊在下面，亮框和貼紙蓋上去
+function drawY2K(c, canvas, f, { photo, crop, message, when }) {
+  const { x, y, w, h } = f.photo; c.fillStyle = '#b487ff'; c.fillRect(0, 0, f.w, f.h)
+  if (photo) c.drawImage(photoLayer(photo, crop, w, h), x, y)
+  else { const g = c.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, '#2f6bff'); g.addColorStop(0.5, '#6fe3ff'); g.addColorStop(1, '#ff7fd0'); c.fillStyle = g; c.fillRect(x, y, w, h) }
+  c.drawImage(keep(`y2k|${f.id}|${when}|${ready()}`, () => y2k.frame(f, when, BLACK)), 0, 0)
+  const text = tidy(message).trim(); if (text) { const at = y2k.TEXT(f), { size, lines } = layout(c, text, at), lh = size * 1.2; c.save(); c.translate(at.x, at.y); c.rotate(-0.01); c.fillStyle = y2k.PEN; c.textAlign = 'left'; c.textBaseline = 'middle'; c.font = `700 ${size}px ${KAI}`; lines.forEach((l, i) => c.fillText(l, 0, (i - (lines.length - 1) / 2) * lh)); c.restore() }
+  return canvas
+}
+
 export function drawPostcard(canvas, { photo = null, crop = null, theme = DEFAULT_THEME, message = '', date = '', format = DEFAULT_FORMAT } = {}) {
   const id = THEMES[theme] ? theme : DEFAULT_THEME, k = `${id}|${ready()}`, when = day(date)
   const f = FORMATS[format] ?? FORMATS[DEFAULT_FORMAT], { x: PX, y: PY, w: PW, h: PH } = f.photo, at = places(f), TEXT = at.text
   if (canvas.width !== f.w) canvas.width = f.w
   if (canvas.height !== f.h) canvas.height = f.h
   const c = canvas.getContext('2d', { willReadFrequently: true }); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'
+  if (id === 'y2k') return drawY2K(c, canvas, f, { photo, crop, message, when })
   c.drawImage(keep(`paper|${f.id}`, () => paper(f.w, f.h)), 0, 0)
   if (photo) c.drawImage(photoLayer(photo, crop, PW, PH), PX, PY)
   else { const g = c.createLinearGradient(PX, PY, PX + PW, PY + PH); g.addColorStop(0, THEMES[id].swatch); g.addColorStop(1, THEMES[id].button); c.fillStyle = g; c.fillRect(PX, PY, PW, PH) }

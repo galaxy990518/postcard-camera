@@ -9,7 +9,7 @@ async function shoot(path, width, height, query, css, html = '', type = 'png') {
   const p = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   await p.goto(`${url}?t=1.2&${query}`, { waitUntil: 'commit' }); await p.waitForFunction('window.__ready', null, { timeout: 60000 })
   await p.evaluate(([css, html]) => { document.querySelector('#load')?.remove(); const s = document.createElement('style'); s.textContent = `#ui{display:none}${css}`; document.head.append(s); document.body.insertAdjacentHTML('beforeend', html); return document.fonts.ready }, [css, html])
-  await p.evaluate(() => document.fonts.load('700 40px "LXGW WenKai TC"', '明信片相機放一張照片，印成開花的明信片')); await p.waitForTimeout(500)
+  await p.evaluate(() => document.fonts.load('700 40px "LXGW WenKai TC"', '明信片相機放一張照片，印成明信片')); await p.waitForTimeout(500)
   await p.screenshot({ path, type, ...(type === 'jpeg' ? { quality: 88 } : {}) }); await p.close(); console.log(path)
 }
 // 圖示只要相機和花，不要 HELLO；從同一個畫面縮成各種大小
@@ -22,8 +22,8 @@ async function resize(from, list) {
   await p.close()
 }
 try {
-  await shoot('public/share.jpg', 1200, 630, 'theme=orchard', '.og{position:fixed;right:40px;bottom:22px;background:#ff0f78;color:#fff;font:700 30px/1.2 "LXGW WenKai TC",sans-serif;padding:.5em .95em .55em;border-radius:99px;box-shadow:0 10px 24px -8px rgb(0 0 0/.45);-webkit-text-stroke:.03em currentColor}', '<div class="og">放一張照片，印成開花的明信片</div>', 'jpeg')
-  await shoot('輸出/圖示_大.png', 1024, 1024, 'theme=orchard&icon=1&dist=11.6', '')
+  await shoot('public/share.jpg', 1200, 630, 'theme=y2k', '.og{position:fixed;right:40px;bottom:22px;background:#ff0f78;color:#fff;font:700 30px/1.2 "LXGW WenKai TC",sans-serif;padding:.5em .95em .55em;border-radius:99px;box-shadow:0 10px 24px -8px rgb(0 0 0/.45);-webkit-text-stroke:.03em currentColor}', '<div class="og">放一張照片，印成明信片</div>', 'jpeg')
+  await shoot('輸出/圖示_大.png', 1024, 1024, 'theme=y2k&icon=1&dist=12.8', '')
   await resize('輸出/圖示_大.png', [['public/icons/icon-512.png', 512], ['public/icons/icon-192.png', 192], ['public/icons/apple-touch-icon.png', 180]])
   await resize('public/icons/favicon.svg', [['public/icons/favicon-32.png', 32], ['輸出/favicon_16.png', 16], ['輸出/favicon_256.png', 256]])
 } finally { await browser.close(); await server.close() }

@@ -22,7 +22,7 @@ const CSS = `
 #ui .pk-main{background:var(--btn);color:var(--btn-ink);font-size:1.25em!important;padding:.78em 1.2em .82em;align-self:stretch;-webkit-text-stroke:.035em currentColor}
 #ui .pk-soft{background:#fff;color:var(--ink);padding:.82em 1.15em .86em;min-height:44px;-webkit-text-stroke:.025em currentColor}
 #ui .pk-row{display:flex;gap:.7em;pointer-events:none!important}
-#ui .pk-row button{pointer-events:auto}
+#ui .pk-row button{pointer-events:auto}#ui .pk-two .pk-main{flex:1}#ui .pk-two .pk-soft{font-size:1.12em}
 #ui .pk svg{width:1.15em;height:1.15em;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #ui .pk-zoom{display:flex;align-items:center;gap:.8em;background:#fff;border-radius:999px;padding:.35em 1.1em;box-shadow:0 .5em 1.1em -.45em rgb(0 0 0/.4)}
 #ui .pk-zoom svg{width:1.1em;height:1.1em}#ui .pk-zoom svg:last-child{width:1.75em;height:1.75em}
@@ -59,6 +59,7 @@ const CSS = `
 @media (prefers-reduced-motion:reduce){#ui .pk-panel,#ui .pk-panel.on,#ui .pk button,#ui .pk-toast{transition:none}#ui .pk-spin{animation-duration:2.4s}}`
 
 const ICON = {
+  peel: '<path d="M20 12V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h5l8-8Z"/><path d="M12 20v-5a3 3 0 0 1 3-3h5"/>',
   back: '<path d="M10 5 4 12l6 7M4.500 12H20"/>', swap: '<path d="M4 9h13l-4-4M20 15H7l4 4"/>', save: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', again: '<path d="M19.500 12A7.500 7.500 0 1 1 17 6.400L20 9M20 4v5h-5"/>',
   shoot: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.200" fill="currentColor"/>', pic: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 17 5-5 4 4 3-3 4 4"/>', warn: '<circle cx="12" cy="12" r="9"/><path d="M12 7.500v5.500M12 16.500v.1"/>', wait: '<path d="M12 3a9 9 0 1 1-9 9"/>',
 }
@@ -75,7 +76,7 @@ const HTML = `
 <section class="pk-panel" data-mode="result" aria-label="明信片完成" tabindex="-1">
 <h2 class="pk-say big">寄給誰好呢？</h2>
 <label class="pk-field"><span class="pk-sr">寫一句話，最多 ${MAX_CHARS} 個字</span><input type="text" placeholder="寫一句話" autocomplete="off" enterkeyhint="done"><output aria-hidden="true"></output></label>
-<button type="button" class="pk-main" data-do="onSave">${svg('save')}<span>存成圖片</span></button>
+<div class="pk-row pk-two"><button type="button" class="pk-soft" data-do="onDecorate">${svg('peel')}貼紙</button><button type="button" class="pk-main" data-do="onSave">${svg('save')}<span>存成圖片</span></button></div>
 <div class="pk-row"><button type="button" class="pk-soft" data-do="onHome">${svg('back')}返回</button><button type="button" class="pk-soft" data-do="onAgain">${svg('again')}再拍一張</button></div>
 </section>
 <div class="pk-toast"><span class="pk-ico" style="display:contents"></span><span class="pk-msg" role="status"></span></div>`

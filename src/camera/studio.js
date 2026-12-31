@@ -5,6 +5,28 @@ import * as THREE from 'three'
 const TINT = { // 頂、水平、地
   orchard: ['#fff6e6', '#b98c55', '#ff9a1c'], island: ['#f4fdff', '#6fa9b4', '#12b5b0'], sunset: ['#fff0fa', '#a8608f', '#ff4f8a'],
 }
+// Y2K：藍、水藍、粉的漸層天地加大燈條，鉻面上才有一條一條流動的顏色。暗部是藍紫
+const Y2K = /* glsl */`
+  varying vec3 d;
+  float box( vec2 p, vec4 b, float s ){ vec2 a = smoothstep( b.xz - s, b.xz + s, p ) * ( 1. - smoothstep( b.yw - s, b.yw + s, p ) ); return a.x * a.y; }
+  void main(){
+    vec3 n = normalize( d ); vec2 p = degrees( vec2( atan( n.x, n.z ), asin( clamp( n.y, -1., 1. ) ) ) );
+    vec3 blue = vec3( .03, .28, .95 ), aqua = vec3( .06, .66, .95 ), pink = vec3( .95, .10, .46 ), lilac = vec3( .36, .10, .85 ), deep = vec3( .13, .02, .36 );
+    p.y += 7. * sin( radians( p.x ) * 2. );
+    vec3 c = mix( pink, lilac, smoothstep( -10., 10., p.y ) );
+    c = mix( c, deep, smoothstep( 10., 18., p.y ) * smoothstep( 34., 26., p.y ) );
+    c = mix( c, aqua, smoothstep( 27., 40., p.y ) );
+    c = mix( c, blue, smoothstep( 46., 70., p.y ) );
+    c = mix( c, deep, smoothstep( 5., -2., p.y ) * smoothstep( -22., -9., p.y ) );
+    c = mix( c, aqua * .7, smoothstep( -34., -62., p.y ) );
+    c = mix( c, deep, max( box( p, vec4( 64., 104., -40., 60. ), 6. ), box( p, vec4( -108., -70., -40., 60. ), 6. ) ) * .9 );
+    c = mix( c, deep, box( p, vec4( -12., 26., -4., 30. ), 8. ) * .7 );
+    c += vec3( 1. ) * ( box( p, vec4( -62., -30., 22., 54. ), 1.2 ) * 7. + box( p, vec4( 42., 52., -30., 64. ), 1.2 ) * 6. + box( p, vec4( -122., -112., -20., 62. ), 1.5 ) * 4. );
+    c += vec3( 1., .12, .65 ) * ( box( p, vec4( -52., -40., -50., 12. ), 2.5 ) * 3. + box( p, vec4( 148., 172., -12., 60. ), 3. ) * 3.5 );
+    c += vec3( .08, .75, 1. ) * ( box( p, vec4( 16., 60., -54., -36. ), 4. ) * 2.6 + box( p, vec4( 110., 124., -30., 50. ), 2.5 ) * 3. );
+    c += vec3( 1. ) * ( box( p, vec4( -10., 28., 38., 45. ), 2. ) * 2.5 + smoothstep( 76., 84., p.y ) * .8 );
+    gl_FragColor = vec4( c, 1. );
+  }`
 const FRAG = /* glsl */`
   varying vec3 d; uniform vec3 uT, uH, uG;
   float box( vec2 p, vec4 b, float s ){ vec2 a = smoothstep( b.xz - s, b.xz + s, p ) * ( 1. - smoothstep( b.yw - s, b.yw + s, p ) ); return a.x * a.y; }
@@ -31,8 +53,8 @@ export function createStudio(renderer) {
   return {
     get(id) {
       if (cache[id]) return cache[id].texture
-      const pm = new THREE.PMREMGenerator(renderer), [t, h, g] = TINT[id].map((c) => new THREE.Color(c)), s = new THREE.Scene()
-      const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, toneMapped: false, depthWrite: false, uniforms: { uT: { value: t }, uH: { value: h }, uG: { value: g } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: FRAG })
+      const pm = new THREE.PMREMGenerator(renderer), [t, h, g] = (TINT[id] ?? TINT.orchard).map((c) => new THREE.Color(c)), s = new THREE.Scene()
+      const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, toneMapped: false, depthWrite: false, uniforms: { uT: { value: t }, uH: { value: h }, uG: { value: g } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1. ); }', fragmentShader: id === 'y2k' ? Y2K : FRAG })
       const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), mat); s.add(ball)
       cache[id] = pm.fromScene(s, 0, 0.1, 50, { size: 256 })
       ball.geometry.dispose(); mat.dispose(); pm.dispose()

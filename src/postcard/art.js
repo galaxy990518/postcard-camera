@@ -36,7 +36,7 @@ export function leaf(c, x, y, L, W, rot, [light, mid, dark] = ['#8fd63a', '#2f9a
   })
 }
 
-function orange(c, x, y, R, r) {
+export function orange(c, x, y, R, r) {
   at(c, x, y, 0, () => {
     c.fillStyle = radial(c, -R * 0.35, -R * 0.4, R * 0.05, R * 1.45, [[0, '#ffc246'], [0.35, '#ff9a12'], [0.72, '#fb7404'], [1, '#c94600']])
     c.beginPath(); c.ellipse(0, 0, R, R * 0.95, 0, 0, TAU); c.fill()
@@ -48,7 +48,7 @@ function orange(c, x, y, R, r) {
   })
 }
 
-function blossom(c, x, y, R, rot, r) {
+export function blossom(c, x, y, R, rot, r) {
   at(c, x, y, rot, () => {
     for (let i = 0; i < 5; i++) at(c, 0, 0, (i / 5) * TAU, () => {
       c.shadowColor = 'rgba(40,30,90,.28)'; c.shadowBlur = R * 0.12
@@ -60,7 +60,7 @@ function blossom(c, x, y, R, rot, r) {
   })
 }
 
-function hibiscus(c, x, y, R, rot, r) {
+export function hibiscus(c, x, y, R, rot, r) {
   at(c, x, y, rot, () => {
     for (let i = 0; i < 5; i++) at(c, 0, 0, (i / 5) * TAU, () => {
       c.shadowColor = 'rgba(110,0,50,.4)'; c.shadowBlur = R * 0.1
@@ -75,7 +75,7 @@ function hibiscus(c, x, y, R, rot, r) {
   })
 }
 
-function lemon(c, x, y, R, rot) {
+export function lemon(c, x, y, R, rot) {
   at(c, x, y, rot, () => {
     c.fillStyle = '#f2b600'; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.fill()
     c.fillStyle = '#ffdf2e'; c.beginPath(); c.arc(-R * 0.02, -R * 0.02, R * 0.96, 0, TAU); c.fill()
@@ -88,7 +88,7 @@ function lemon(c, x, y, R, rot) {
   })
 }
 
-function poppy(c, x, y, R, rot, r) {
+export function poppy(c, x, y, R, rot, r) {
   at(c, x, y, rot, () => {
     for (const [n, k, off] of [[4, 1, 0], [4, 0.84, Math.PI / 4]]) for (let i = 0; i < n; i++) at(c, 0, 0, (i / n) * TAU + off, () => {
       c.shadowColor = 'rgba(15,0,90,.45)'; c.shadowBlur = R * 0.1

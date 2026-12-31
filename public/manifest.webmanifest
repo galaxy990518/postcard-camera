@@ -1,13 +1,13 @@
 {
   "name": "明信片相機",
   "short_name": "明信片相機",
-  "description": "放一張自己的照片，用開滿花的相機印成明信片。",
+  "description": "放一張自己的照片，用果凍色的千禧相機印成明信片，還能貼貼紙。",
   "lang": "zh-Hant",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffa50a",
-  "theme_color": "#ffa50a",
+  "background_color": "#58b4ff",
+  "theme_color": "#58b4ff",
   "icons": [
     {
       "src": "icons/icon-192.png",

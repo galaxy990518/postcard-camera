@@ -11,8 +11,9 @@ import { compile, drained } from './util.js'
 import { createOrchard } from './orchard.js'
 import { createIsland } from './island.js'
 import { createSunset } from './sunset.js'
+import { createY2k } from './y2k.js'
 
-const STAGES = { orchard: createOrchard, island: createIsland, sunset: createSunset }
+const STAGES = { orchard: createOrchard, island: createIsland, sunset: createSunset, y2k: createY2k }
 const SWITCH = 1.1 // 換主題的秒數
 
 // ACES 會把鈷藍、桃紅壓灰，Neutral 會把亮的花瓣洗白。這裡三個色版各自壓高光：0.72 以下原色不動，再亮也保持濃
@@ -27,7 +28,7 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
   renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false
   scene.background = null
 
-  const light = createLight({ renderer, scene }), hello = createHello(), front = createForeground(), post = createPost(renderer), backdrop = createBackdrop(renderer, post.shared), ui = createUI(onTheme, onMake)
+  const light = createLight({ renderer, scene }), hello = createHello(renderer), front = createForeground(), post = createPost(renderer), backdrop = createBackdrop(renderer, post.shared), ui = createUI(onTheme, onMake)
   front.group.userData.still = true; scene.add(hello.mesh, front.group)
   const stages = {}, ptr = new THREE.Vector2(), aim = new THREE.Vector2(), calm = matchMedia('(prefers-reduced-motion: reduce)')
   let id = null, now = 0, since = Infinity, quality = 'high', dead = false, warming = null
@@ -36,7 +37,7 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
   const stage = (k) => stages[k] ?? prepare(k).finish()
 
   // 不推進時間，只把東西擺到該在的位置：第一次更新前、改視窗大小後都要用
-  const place = () => { if (id) { backdrop.refresh(); stage(id).update(0, now, ptr); hello.update(0, aim); front.update(0, now, aim) } }
+  const place = () => { if (id) { backdrop.refresh(); stage(id).update(0, now, ptr); hello.update(0, aim, now); front.update(0, now, aim) } }
 
   // 有些驅動程式到第一次真的畫才編譯，而且畫面、暫存圖各編一次：換主題會走的路都先畫一個小點
   function* rehearse(s) {
@@ -62,6 +63,11 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
       for (const m of front.prepare(k).finish()) { renderer.initTexture(m.material.map); yield drained(renderer) }
       yield* rehearse(s)
     }()), stop)
+    if (dead) return
+    await pace(job(function* () {
+      let ready; hello.rehearse(() => { ready = renderer.compileAsync(hello.mesh, camera, scene) }); yield ready.catch(() => {}).then(() => drained(renderer)) // 要帶著主場景的燈，不然正式畫時會再編一次
+      hello.rehearse(() => { const auto = renderer.autoClear; renderer.autoClear = false; renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); renderer.render(scene, camera); renderer.setScissorTest(false); renderer.autoClear = auto }); yield drained(renderer)
+    }()), stop)
   }
 
   return {
@@ -69,7 +75,7 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
       if (!STAGES[next] || next === id) return
       const first = id === null, soft = !first && !calm.matches
       if (soft) post.capture(() => backdrop.draw(stages[id], camera)) // 留住舊背景，讓新的從色票擴散開
-      id = next; light.set(id); ui.set(id); post.setTheme(id, !soft); front.set(id, !soft)
+      id = next; light.set(id); ui.set(id); post.setTheme(id, !soft); front.set(id, !soft); hello.set(id, !soft)
       if (soft) { since = 0; post.reveal(0, ui.origin(id)) } else { light.blend(id, 1); post.finish() }
       place()
     },
@@ -87,7 +93,7 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
         since += dt; light.blend(id, Math.min(1, dt * 6))
         if (since >= SWITCH) { light.blend(id, 1); post.finish() } else post.reveal(since / SWITCH)
       }
-      stage(id).update(dt, time, ptr); hello.update(dt, aim); front.update(dt, time, aim); post.update(dt, time); backdrop.tick(dt); light.shadow(dt)
+      stage(id).update(dt, time, ptr); hello.update(dt, aim, time); front.update(dt, time, aim); post.update(dt, time); backdrop.tick(dt); light.shadow(dt)
     },
     render() {
       renderer.info.reset(); renderer.autoClear = false

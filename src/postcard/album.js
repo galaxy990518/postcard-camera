@@ -7,7 +7,7 @@ import { createStore } from './store.js'
 export const MAX_CARDS = 30
 const HOLD = 7000 // 滿了以後，先說要換掉哪一張，過這麼久才真的刪
 // 桌布：底色、格紋、深處
-const CLOTH = { orchard: ['#ffae1a', '#ff9a00', '#e06c00'], island: ['#17bccb', '#06a5b8', '#007a92'], sunset: ['#f0419c', '#dd2590', '#8a1290'] }
+const CLOTH = { orchard: ['#ffae1a', '#ff9a00', '#e06c00'], island: ['#17bccb', '#06a5b8', '#007a92'], sunset: ['#f0419c', '#dd2590', '#8a1290'], y2k: ['#ffa3dc', '#ff8bd0', '#a873f5'] }
 
 const CSS = `
 #ui .pa-open,.pa{--ink:#1d1640;font-family:'Archivo Black','LXGW WenKai TC','PingFang TC','Microsoft JhengHei','Noto Sans TC',system-ui,sans-serif;font-weight:700;font-synthesis:none;line-height:1.2;color:var(--ink)}

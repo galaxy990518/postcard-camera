@@ -107,6 +107,7 @@ const SKY = { orchard: ['#ffd21a', '#ff7a12', '#ff0f78', '#0a2bdc', '#0618a0'], 
 export function standby() {
   const W = 414, H = 268, data = new Uint8Array(W * H * 4), t = tex(data, W, H, { srgb: true, clampEdge: true })
   return { t, paint(id) {
+    if (id === 'y2k') { paintY2k(data, W, H); t.needsUpdate = true; return }
     const c = SKY[id].map((q) => { const v = new THREE.Color(q).getRGB({}, THREE.SRGBColorSpace); return [v.r, v.g, v.b] })
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const u = x / W, v = y / H, i = (y * W + x) * 4, g = clamp((1 - v) * 1.35), R = Math.hypot((u - 0.64) * W / H, v - 0.6), sun = 1 - smooth(0.165, 0.171, R), halo = Math.exp(-R * R * 9) * 0.45
@@ -116,6 +117,26 @@ export function standby() {
     }
     t.needsUpdate = true
   } }
+}
+// Y2K 的待機畫面：粉到丁香紫，一顆大像素愛心、幾顆泡泡和星星
+function paintY2k(data, W, H) {
+  const stops = [[150, 72, 255], [255, 60, 175], [255, 140, 208]] // 下到上
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const g = clamp(y / H) * 1.999, i = g | 0, f = g - i, k = (y * W + x) * 4
+    for (let c = 0; c < 3; c++) data[k + c] = lerp(stops[i][c], stops[i + 1][c], f)
+    data[k + 3] = 255
+  }
+  const PX = 10, dot = (cx, cy, c) => { for (let y = cy; y < cy + PX; y++) for (let x = cx; x < cx + PX; x++) if (x >= 0 && x < W && y >= 0 && y < H) data.set(c, (y * W + x) * 4) }
+  const art = (rows, x0, y0, c) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') dot(x0 + i * PX, y0 - j * PX, c) })) // 貼圖的 y 朝上
+  art(['.###.###.', '#########', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....'], 162, 170, [255, 255, 255, 255])
+  for (const [x, y] of [[62, 196], [322, 84]]) art(['..#..', '..#..', '#####', '..#..', '..#..'], x, y, [255, 255, 255, 255])
+  // 泡泡：淡水藍的圈加一點反光
+  for (const [cx, cy, R] of [[76, 70, 30], [338, 196, 40], [300, 228, 14]]) for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
+    const d = Math.hypot(x - cx, y - cy) / R, shine = Math.hypot(x - cx + R * 0.38, y - cy - R * 0.38) < R * 0.18
+    if (d > 1 || x < 0 || x >= W || y < 0 || y >= H) continue
+    const a = shine ? 1 : 0.12 + 0.75 * smooth(0.6, 0.95, d), k = (y * W + x) * 4, col = shine ? [255, 255, 255] : [120, 228, 255]
+    for (let c = 0; c < 3; c++) data[k + c] = lerp(data[k + c], col[c], a)
+  }
 }
 // 閃光燈亮起時的光暈和十字光
 export function flare() {

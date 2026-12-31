@@ -38,6 +38,34 @@ function bendable(m) {
 }
 const P = (o) => new THREE.MeshPhysicalMaterial(o)
 
+// —— Y2K ——
+// 果凍：邊緣透亮、暗部帶藍紫，不會發灰。不用 transmission
+const RIM = `
+  float jr = 1. - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) );
+  totalEmissiveRadiance += diffuseColor.rgb * ( .05 + .85 * jr * jr ) + vec3( .03, .0, .16 ) * jr;`
+// 果凍殼：機身泡泡糖粉、往左下帶丁香紫；上蓋水藍。側過去透出另一個顏色
+const PEARL = `
+  vec3 pp = vPearl;
+  float pg = smoothstep( -1.4, 1.2, pp.x * .6 + pp.y * .9 + .15 * sin( pp.x * 2.1 + pp.y * 2.7 ) );
+  float pv = 1. - saturate( abs( dot( normal, normalize( vViewPosition ) ) ) );
+  vec3 pc = mix( vec3( .27, .06, .78 ), vec3( .88, .035, .34 ), pg );
+  pc = mix( pc, vec3( .95, .20, .62 ), smoothstep( .3, .85, pv ) );
+  diffuseColor.rgb = pc;
+  totalEmissiveRadiance += pc * ( .09 + .45 * pv * pv );`
+function pearlShader(s) {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPearl;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPearl = position;')
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPearl;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + PEARL)
+}
+const withBend = (s) => { s.uniforms.uBend = bend; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uBend;').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += uBend * position.y * position.y;') }
+function extend(mat, key, bent, frag) {
+  mat.onBeforeCompile = (s) => { if (bent) withBend(s); if (frag) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + frag) }
+  mat.customProgramCacheKey = () => key + (bent ? '-bend' : '')
+  return mat
+}
+export const jelly = (color, bent) => extend(P({ color, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.5 }), 'jelly', bent, RIM)
+export const pearl = (bent) => extend(P({ color: '#e9ddff', roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessMinimum: 250, iridescenceThicknessMaximum: 480 }), 'pearl', bent, RIM)
+export const chrome = (bent) => extend(P({ color: '#d6dcff', metalness: 1, roughness: 0.06 }), 'chrome', bent)
+
 export function createMaterials() {
   const br = brushed(), weave = braid(), lemon = lemonSlice(), peelN = peel(), prismN = prism(), glow = flashGlow()
   const plastic = { roughness: 0.5, clearcoat: 1, clearcoatRoughness: 0.035, specularIntensity: 0.3 }
@@ -57,6 +85,9 @@ export function createMaterials() {
     glow: P({ color: '#8d8a86', metalness: 0.7, roughness: 0.35, normalMap: prismN, normalScale: new THREE.Vector2(0.3, 0.3), emissive: '#ffffff', emissiveMap: glow, emissiveIntensity: 1.1 }),
     ink: occluded(P({ color: '#141216', roughness: 0.5 })),
     mark: occluded(P({ ...plastic })), // 刻度色線
+    // Y2K 的外殼和上蓋。沒掛到零件上就不會編譯
+    pearlBody: occluded(P({ roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.25, envMapIntensity: 0.5, iridescence: 0.3, iridescenceIOR: 1.5, iridescenceThicknessMinimum: 220, iridescenceThicknessMaximum: 520 }), pearlShader),
+    jellyCap: occluded(P({ color: '#22bdf5', emissive: '#0a5fae', emissiveIntensity: 0.34, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, specularIntensity: 0.4, envMapIntensity: 0.7 })),
     blade: P({ color: '#4d5470', metalness: 1, roughness: 0.3, side: THREE.DoubleSide }),
     finder: P({ color: '#12308f', roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.01, iridescence: 1, iridescenceIOR: 1.8, emissive: '#0a2a9a', emissiveIntensity: 0.5 }),
     screen: P({ color: '#040406', roughness: 0.12, specularIntensity: 0.2, clearcoat: 1, clearcoatRoughness: 0.02, emissive: '#000000' }),

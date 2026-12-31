@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { quad, QUAD_VERT } from './util.js'
 
 // 暗角用「加深同色」而不是疊黑，四角才不會變髒
-const CORNER = { orchard: '#f0a060', island: '#a4dce0', sunset: '#b48ad0' }
+const CORNER = { orchard: '#f0a060', island: '#a4dce0', sunset: '#b48ad0', y2k: '#c3b2ff' }
 export const GLSL_VIG = /* glsl */`uniform vec3 uCorner; uniform float uGrain, uSeed;
 vec3 corner(vec2 uv){ vec2 q = (uv - .5) * 2.; float d = dot(q * q, q * q) * .5; return mix(vec3(1.), uCorner, smoothstep(.12, 1., d) * .6); }
 float rnd(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }

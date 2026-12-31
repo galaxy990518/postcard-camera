@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>相紙測試</title><style>body{margin:0;background:#334;display:flex;gap:14px;padding:14px;align-items:flex-start}canvas{height:var(--h,560px)}</style>
+<script type="module">
+// 五種尺寸的相紙並排：dev/card.html?theme=y2k&photo=<網址>
+import { FORMATS, drawPostcard, loadFonts } from '/src/postcard/index.js'
+const q = new URLSearchParams(location.search), theme = q.get('theme') ?? 'y2k', message = q.get('text') ?? '今天的海好藍，下次一起來玩！'
+const i = new Image(); i.src = q.get('photo') ?? '/design/首頁示意/A_桃紅海島.png'; await i.decode(); await loadFonts(message + '2026.12.31')
+for (const f of Object.values(FORMATS)) { const c = document.createElement('canvas'), a = i.width / i.height, r = f.ratio, w = Math.min(1, r / a), h = Math.min(1, a / r); document.body.append(c); drawPostcard(c, { photo: i, crop: { x: (1 - w) / 2, y: (1 - h) / 2, w, h }, theme, message, date: '2026.12.31', format: f.id }) }
+if (q.has('one')) { document.body.style.setProperty('--h', '1160px'); [...document.querySelectorAll('canvas')].forEach((c, k) => { if (k !== Number(q.get('one'))) c.remove() }) }
+window.__info = () => ({}); window.__ready = true
+</script>
