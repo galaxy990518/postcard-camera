@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>手機殼裝飾</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;overflow:hidden;background:#dbe5f1;color:#152040;font:600 14px/1.4 system-ui,sans-serif}
+  canvas{display:block;touch-action:none;cursor:crosshair}
+  aside{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(720px,97vw);padding:10px 14px;background:#fafcffef;border:1px solid white;border-radius:18px;box-shadow:0 6px 28px #27315433;max-height:42vh;overflow:auto}
+  section,nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px}
+  section+section{border-top:1px solid #ccd4ea;margin-top:7px;padding-top:7px}
+  button{cursor:pointer;background:#e7ecf6;border:1px solid transparent;color:inherit;font:inherit;padding:6px 9px;border-radius:9px}
+  button[aria-pressed=true]{background:#203363;color:white}
+  button:disabled{opacity:.4;cursor:default}
+  button:not(:disabled):hover{border-color:#406099}
+  #colors{margin:0 10px}
+  #colors button{height:26px;width:26px;border-radius:50%;background:radial-gradient(circle at 30% 16%,white,transparent 48%),var(--c);box-shadow:inset -2px -3px 4px #100f5133}
+  #colors button[aria-pressed=true]{outline:2px solid #213768;outline-offset:1px}
+  #hint{text-align:center;font-size:13px;color:#426089;margin-top:6px}
+  #mark{border-radius:50%;box-shadow:0 0 0 1px #18243e;position:fixed;border:2px dashed white;pointer-events:none;transform:translate(-50%,-50%)}
+  #count{margin-left:auto;font:600 13px monospace}
+  @media(max-width:620px){aside{padding:6px 8px;bottom:6px}button{font-size:13px;padding:6px}#count{margin:0}#colors{margin:0 6px}#hint{font-size:12px}}
+</style>
+<div id="mark" hidden></div>
+<aside hidden>
+  <section><nav id="models"></nav><nav id="layouts"></nav><button id="clear">清空</button><button id="open">打開</button><span id="count"></span></section>
+  <section><nav id="kinds"></nav></section>
+  <section><nav id="colors"></nav><button id="left">左轉</button><button id="right">右轉</button><button id="remove">刪除</button><button id="reset">轉回正面</button></section>
+  <div id="hint" role="status"></div>
+</aside>
+<script type="module">
+// ?model=a|b|c&preset=0|1|2&quality=high|mid|low&t=秒&open=0..1&near&nobar
+import * as THREE from 'three'
+import { createPhoneUI } from '/src/phone/ui.js'
+import { createCharm } from '/src/phone/engine/charm.js'
+import { createDeco, kinds } from '/src/phone/deco.js'
+import { preset, layouts } from '/src/phone/deco/presets.js'
+
+const $ = s => document.querySelector(s)
+const q = new URLSearchParams(location.search), still = q.has('t'), near = q.has('near')
+const quality = q.get('quality') || 'high'
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: still })
+renderer.shadowMap.enabled = quality !== 'low'
+renderer.shadowMap.type = THREE.PCFShadowMap
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+const canvas = renderer.domElement, panel = $('aside')
+document.body.prepend(canvas)
+const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(28,1,.1,100)
+scene.add(rig)
+const deco = createDeco({ renderer }), ui = createPhoneUI()
+deco.setQuality(quality)
+await ui.ready
+const textures = [ui.main,ui.outer].map(c => Object.assign(new THREE.CanvasTexture(c), {
+  colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter, anisotropy: 8,
+}))
+let model, id, charm, loading = false, time = Number(q.get('t')) || 0
+let selected = null, kind = 'star', color = 2, angle = 0, yaw = 0, pitch = 0
+let openness = THREE.MathUtils.clamp(Number(q.get('open')) || 0,0,1), goal = openness
+const seen = new Set(), styles = { a:0, b:1, c:2 }
+const raycaster = new THREE.Raycaster()
+function resize() {
+  renderer.setSize(innerWidth,innerHeight)
+  const bottom = panel.hidden ? 0 : innerHeight - panel.getBoundingClientRect().top
+  camera.aspect = innerWidth/innerHeight
+  camera.position.z = near ? 3.95 : 9.35 * Math.max(1,.71/camera.aspect)
+  camera.zoom = 1-bottom/innerHeight
+  camera.setViewOffset(innerWidth,innerHeight,0,bottom/2,innerWidth,innerHeight)
+  camera.updateMatrixWorld()
+}
+function update(dt) {
+  time += dt
+  if (openness !== goal) {
+    openness += THREE.MathUtils.clamp(goal-openness,-dt*2.4,dt*2.4)
+    if (Math.abs(goal-openness)<.001) openness = goal
+  }
+  const pose = near ? [.17,-.46,-.15] : {a:[.11,-.32,-.14],b:[.1,.33,-.14],c:[.095,-.32,-.12]}[id]
+  rig.rotation.set(pose[0]+pitch,pose[1]+yaw,pose[2],'ZXY')
+  rig.position.set(0,near ? .9 : 0,0)
+  model.pose(openness)
+  model.update?.(dt,time)
+  charm.update(dt,false)
+  deco.update(time)
+  const dirty = ui.update(dt)
+  if (dirty & 1) textures[0].needsUpdate = true
+  if (dirty & 2) textures[1].needsUpdate = true
+}
+function draw() {
+  renderer.render(scene,camera)
+  $('#mark').hidden = !selected || openness > .03
+  if (!$('#mark').hidden) {
+    const {x,y,kind} = current()
+    const s = model.surface(x,y)
+    const center = model.lid.localToWorld(s.position).project(camera)
+    const r = kinds[kind][2] * model.lid.getWorldScale(new THREE.Vector3()).x
+    const d = r*camera.projectionMatrix.elements[5]*innerHeight/camera.position.z + 12
+    Object.assign($('#mark').style,{left:(1+center.x)*innerWidth/2+'px',top:(1-center.y)*innerHeight/2+'px',width:d+'px',height:d+'px'})
+  }
+}
+async function switchModel(next) {
+  if (loading || id === next) return
+  loading = true
+  const { createModel } = await import('/src/phone/models/'+next+'.js')
+  if (model) {
+    deco.detach()
+    charm.dispose()
+    model.screens.main.material.map = model.screens.outer.material.map = null
+    for (const item of [model.group,model.lights,model.backdrop]) item.removeFromParent()
+    model.dispose()
+    textures.forEach(t => t.dispose())
+  }
+  id = next
+  renderer.toneMapping = id === 'a' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping
+  ui.setSkin(id)
+  ui.setState('idle',{ now:still ? new Date(2001,11,31,10,28) : null })
+  model = createModel({renderer,quality})
+  scene.add(model.lights,model.backdrop)
+  rig.add(model.group)
+  charm = createCharm(model,id,quality)
+  model.screens.main.material.map = textures[0]
+  model.screens.outer.material.map = textures[1]
+  deco.attach(model,id)
+  if (!seen.has(id)) {
+    if (q.has('preset')) styles[id] = Number(q.get('preset'))
+    deco.load(preset(id,styles[id]))
+    seen.add(id)
+  }
+  yaw = pitch = 0
+  loading = false
+  select(null)
+  resize()
+  update(0)
+  for (let i=0;i<60;i++) charm.update(1/60,false)
+  draw()
+  window.__model = model
+}
+
+const current = () => deco.save().find(p=>p.id===selected)
+const hint = msg => $('#hint').textContent = msg
+const buttons = (selector, values, fn) => {
+  const nav = $(selector)
+  nav.replaceChildren()
+  for (const [key,name] of Object.entries(values)) {
+    const b = document.createElement('button')
+    b.value = key
+    if (selector === '#colors') {
+      b.style.setProperty('--c',name)
+      b.setAttribute('aria-label','色號 '+(Number(key)+1))
+    } else b.textContent = name
+    b.onclick = () => fn(key)
+    nav.append(b)
+  }
+}
+function active(selector, v) {
+  for (const b of $(selector).children) b.setAttribute('aria-pressed',b.value===String(v))
+}
+function select(value) {
+  selected = value
+  const p = current()
+  if (p) { kind=p.kind; color=p.color; angle=p.rotation }
+  active('#models',id)
+  active('#layouts',styles[id])
+  active('#kinds',kind)
+  buttons('#colors',kinds[kind][3],i => {
+    color = Number(i)
+    if (selected) { deco.recolor(selected,color); styles[id]=null; active('#layouts',null) }
+    active('#colors',color)
+  })
+  active('#colors',color)
+  $('#count').textContent = deco.save().length+' / 80'
+  $('#remove').disabled = !selected
+  $('#open').textContent = goal ? '闔上' : '打開'
+  hint(goal ? '先闔上手機，再貼裝飾。' : '點外蓋貼上，拖動裝飾移位。點選後可換色、旋轉或刪除，拖背景轉動手機。')
+}
+buttons('#models',{a:'甲',b:'乙',c:'丙'},switchModel)
+buttons('#layouts',layouts,i=>{ styles[id]=Number(i); deco.load(preset(id,styles[id])); select(null) })
+buttons('#kinds',Object.fromEntries(Object.entries(kinds).map(([k,v])=>[k,v[0]])),k=>{
+  kind=k; color=Math.min(color,kinds[k][3].length-1); angle=0; select(null)
+})
+function turn(d) {
+  const next = angle + d*Math.PI/12
+  if (selected && !deco.rotate(selected,next)) return hint('旋轉後會碰到邊界，請先移動裝飾。')
+  angle=next
+  if (selected) { styles[id]=null; active('#layouts',null) }
+  hint('角度 '+Math.round(angle*180/Math.PI)+'°')
+}
+$('#left').onclick = () => turn(1)
+$('#right').onclick = () => turn(-1)
+$('#remove').onclick = () => { deco.remove(selected); styles[id]=null; select(null) }
+$('#clear').onclick = () => { deco.clear(); styles[id]=null; select(null) }
+$('#open').onclick = () => { goal=goal?0:1; select(null) }
+$('#reset').onclick = () => { yaw=pitch=0; select(null) }
+addEventListener('keydown',e=>{
+  if (selected && ['Delete','Backspace'].includes(e.key)) $('#remove').click()
+  if (e.key==='Escape') select(null)
+})
+function ray(e) {
+  raycaster.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
+  return raycaster.ray
+}
+let drag
+canvas.onpointerdown = e=>{
+  if (loading || drag || e.button!==0) return
+  canvas.setPointerCapture(e.pointerId)
+  const r=ray(e), editable=openness===0 && !goal
+  const hit=editable ? deco.hitTest(r) : null
+  const at=editable ? deco.project(r) : null
+  drag={pointer:e.pointerId,hit,at,x:e.clientX,y:e.clientY,yaw,pitch,moved:false}
+  if (hit) {
+    select(hit)
+    const p=current()
+    drag.dx=p.x-(at?.x??p.x); drag.dy=p.y-(at?.y??p.y)
+  } else select(null)
+}
+canvas.onpointermove = e=>{
+  if (e.pointerId!==drag?.pointer) return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if (!drag.moved && Math.hypot(dx,dy)<4) return
+  drag.moved=true
+  if (drag.hit) {
+    const p=deco.project(ray(e))
+    if (!p || !deco.move(drag.hit,p.x+drag.dx,p.y+drag.dy)) return hint('這裡不能貼。')
+    styles[id]=null; active('#layouts',null); hint('放開即可固定位置。')
+  } else {
+    yaw=THREE.MathUtils.clamp(drag.yaw+dx*.006,-.85,.85)
+    pitch=THREE.MathUtils.clamp(drag.pitch+dy*.005,-.58,.58)
+  }
+}
+canvas.onpointerup = e=>{
+  if (e.pointerId!==drag?.pointer) return
+  if (!drag.moved && !drag.hit && !goal) {
+    const p=drag.at
+    const key=p&&deco.add(kind,p.x,p.y,angle,color)
+    if (key) { styles[id]=null; select(key) }
+    else hint(deco.save().length===80 ? '已貼滿 80 顆。' : '這裡不能貼，請移開邊界或選小一點的裝飾。')
+  } else if (drag.hit) select(drag.hit)
+  drag=null
+}
+canvas.onpointercancel = () => { drag=null }
+
+panel.hidden = q.has('nobar')
+await switchModel(q.get('model')||'c')
+addEventListener('resize',resize)
+new ResizeObserver(resize).observe(panel)
+window.__info = () => {
+  let triangles=0,calls=0
+  model.lid.getObjectByName('phone-deco').traverseVisible(m=>{
+    if (!m.isMesh) return
+    triangles+=(m.geometry.index?.count??m.geometry.attributes.position.count)/3*m.count
+    calls++
+  })
+  return {model:id, count:deco.save().length, triangles, calls}
+}
+Object.assign(window,{__deco:deco,__switch:switchModel,__renderer:renderer,__cam:camera,__draw:draw,__ready:true})
+if (!still) {
+  let prev=performance.now()
+  function tick(now){
+    const dt=Math.min(.08,(now-prev)/1000)
+    prev=now
+    if (!loading) {update(dt); draw()}
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+</script>

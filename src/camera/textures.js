@@ -118,25 +118,21 @@ export function standby() {
     t.needsUpdate = true
   } }
 }
-// Y2K 的待機畫面：粉到丁香紫，一顆大像素愛心、幾顆泡泡和星星
+// Y2K 的待機畫面：跟丙手機的點陣螢幕同一套，青綠底、深藍字、一隻像素蝴蝶
 function paintY2k(data, W, H) {
-  const stops = [[150, 72, 255], [255, 60, 175], [255, 140, 208]] // 下到上
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const g = clamp(y / H) * 1.999, i = g | 0, f = g - i, k = (y * W + x) * 4
-    for (let c = 0; c < 3; c++) data[k + c] = lerp(stops[i][c], stops[i + 1][c], f)
-    data[k + 3] = 255
-  }
-  const PX = 10, dot = (cx, cy, c) => { for (let y = cy; y < cy + PX; y++) for (let x = cx; x < cx + PX; x++) if (x >= 0 && x < W && y >= 0 && y < H) data.set(c, (y * W + x) * 4) }
-  const art = (rows, x0, y0, c) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '#') dot(x0 + i * PX, y0 - j * PX, c) })) // 貼圖的 y 朝上
-  art(['.###.###.', '#########', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....'], 162, 170, [255, 255, 255, 255])
-  for (const [x, y] of [[62, 196], [322, 84]]) art(['..#..', '..#..', '#####', '..#..', '..#..'], x, y, [255, 255, 255, 255])
-  // 泡泡：淡水藍的圈加一點反光
-  for (const [cx, cy, R] of [[76, 70, 30], [338, 196, 40], [300, 228, 14]]) for (let y = cy - R; y <= cy + R; y++) for (let x = cx - R; x <= cx + R; x++) {
-    const d = Math.hypot(x - cx, y - cy) / R, shine = Math.hypot(x - cx + R * 0.38, y - cy - R * 0.38) < R * 0.18
-    if (d > 1 || x < 0 || x >= W || y < 0 || y >= H) continue
-    const a = shine ? 1 : 0.12 + 0.75 * smooth(0.6, 0.95, d), k = (y * W + x) * 4, col = shine ? [255, 255, 255] : [120, 228, 255]
-    for (let c = 0; c < 3; c++) data[k + c] = lerp(data[k + c], col[c], a)
-  }
+  const cv = document.createElement('canvas'), w = 138, h = 89; cv.width = w; cv.height = h
+  const g = cv.getContext('2d', { willReadFrequently: true }), ink = '#063d5c', soft = '#17aab4'
+  const k = g.createLinearGradient(0, 0, 0, h); k.addColorStop(0, '#8dfff2'); k.addColorStop(1, '#2ed6da'); g.fillStyle = k; g.fillRect(0, 0, w, h)
+  const F = { 0: '3E5149453E', 1: '00427F4000', 2: '4261514946', 3: '2141454B31', A: '7E1111117E', C: '3E41414122', D: '7F4141221C', E: '7F49494941', I: '00417F4100', M: '7F020C027F', R: '7F09192946', Y: '0708700807', '/': '2010080402' }
+  const pix = (s, x, y, color, n = 1) => { g.fillStyle = color; for (const ch of s) { const b = F[ch]; if (b) for (let i = 0; i < 5; i++) { const v = parseInt(b.slice(i * 2, i * 2 + 2), 16); for (let j = 0; j < 7; j++) if (v >> j & 1) g.fillRect(x + i * n, y + j * n, n, n) } x += 6 * n } }
+  g.fillStyle = ink; for (let i = 0; i < 4; i++) g.fillRect(6 + i * 4, 12 - i * 2, 3, 3 + i * 2); g.fillRect(116, 6, 15, 1); g.fillRect(116, 13, 15, 1); g.fillRect(116, 6, 1, 8); g.fillRect(130, 6, 1, 8); g.fillRect(131, 8, 2, 4); for (let i = 0; i < 3; i++) g.fillRect(118 + i * 4, 8, 3, 4)
+  g.fillStyle = soft; for (let x = 5; x < w - 5; x += 3) g.fillRect(x, 18, 1, 1)
+  pix('READY', 10, 29, soft, 3); pix('READY', 8, 27, ink, 3)
+  pix('CAMERA', 9, 56, ink); pix('2001', 9, 70, ink, 2)
+  const FLY = ['.##.....##.', '#oo#...#oo#', '#ooo#.#ooo#', '#oooo#oooo#', '.#ooo#ooo#.', '..##o#o##..', '.#oo###oo#.', '.#oo#.#oo#.', '..##...##..']
+  FLY.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === '.') return; g.fillStyle = ch === '#' ? ink : soft; g.fillRect(100 + i * 3, 50 + j * 3, 3, 3) }))
+  const src = g.getImageData(0, 0, w, h).data
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = ((h - 1 - (y * h / H | 0)) * w + (x * w / W | 0)) * 4, i = (y * W + x) * 4; data[i] = src[s]; data[i + 1] = src[s + 1]; data[i + 2] = src[s + 2]; data[i + 3] = 255 }
 }
 // 閃光燈亮起時的光暈和十字光
 export function flare() {

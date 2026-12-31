@@ -173,6 +173,8 @@ export function createAlbum({ onOpen, onClose } = {}) {
       }).catch((e) => console.warn('相簿沒存成功', e)))
     },
     count: () => items.size,
+    // 給手機的相簿看：最新的幾張縮圖
+    async photos(n = 12) { await loaded; const list = [...items.values()].sort((a, b) => b.at - a.at).slice(0, n); return (await Promise.all(list.map((c) => createImageBitmap(c.thumb).catch(() => null)))).filter(Boolean) },
     setTheme(id) {
       const t = THEMES[id] ?? THEMES[DEFAULT_THEME], c = CLOTH[id] ?? CLOTH[DEFAULT_THEME]
       for (const el of [button, box]) { el.style.setProperty('--btn', t.button); el.style.setProperty('--btn-ink', t.buttonText); c.forEach((v, i) => el.style.setProperty(`--c${i + 1}`, v)) }

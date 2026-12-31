@@ -4,7 +4,7 @@ import { createCamera } from './camera/index.js'
 import { createPlants } from './plants/index.js'
 import { createWorld } from './world/index.js'
 import { createFlow } from './flow.js'
-import { createDolly, createHint, createGovernor } from './stage.js'
+import { createDolly, createHint, createGovernor, createSwitch } from './stage.js'
 import { THEMES, DEFAULT_THEME } from './themes.js'
 
 const VIEWS = { hero: [0.27, -0.42, -0.12], front: [0, 0, 0], left: [0, Math.PI / 2, 0], right: [0, -Math.PI / 2, 0], back: [0, Math.PI, 0], top: [Math.PI / 2, 0, 0] }
@@ -31,9 +31,9 @@ export function start(opts = {}) {
   const base = VIEWS[view] ?? VIEWS.hero
   rig.rotation.set(...base)
 
-  let governor = null
+  let governor = null, stage = 'camera', phone = null, switching = false, decorating = false, level = 'high'
   let themeId = q.get('theme') ?? DEFAULT_THEME
-  const flow = createFlow({ scene, eye, cam, plants, world, theme: () => themeId })
+  const flow = createFlow({ scene, eye, cam, plants, world, theme: () => themeId, onDrop: (f) => { if (stage !== 'phone' && !switching) return false; phone?.setPhoto(f); return true } })
   function setTheme(id) { if (!THEMES[id]) return; themeId = id; governor?.rest(2); document.documentElement.dataset.theme = id; cam.setTheme(id); plants.setTheme(id); world.setTheme(id); flow.setTheme(id) }
   setTheme(themeId)
   if (q.has('icon')) scene.traverse((o) => { if (o.name === 'HELLO') o.material.visible = false }) // 給 scripts/share.mjs 拍圖示用
@@ -45,6 +45,7 @@ export function start(opts = {}) {
   const castTo = (x, y) => { ndc.set(x, y); ray.setFromCamera(ndc, eye); return ray.ray }
   const away = () => { ndc.set(9, 9); renderer.domElement.style.cursor = '' }
   function down(x, y) {
+    if (stage === 'phone') return phone.down(x, y)
     const r = castTo(x, y); px = x; py = y
     orbit.vy = orbit.vp = 0
     if (flow.mode !== 'home') { held = flow.mode === 'frame' && cam.press?.(r) ? 'part' : null; return held } // 拍照流程中不轉相機
@@ -53,6 +54,7 @@ export function start(opts = {}) {
     return held
   }
   function move(x, y) {
+    if (stage === 'phone') return phone.move(x, y)
     if (dolly.pinching()) { px = x; py = y; if (held === 'orbit') orbit.vy = orbit.vp = 0; return }
     const r = castTo(x, y), dx = x - px, dy = y - py; px = x; py = y
     if (held === 'part') cam.drag?.(r, dx, dy)
@@ -61,38 +63,63 @@ export function start(opts = {}) {
       orbit.yaw += orbit.vy; orbit.pitch += orbit.vp
     }
   }
-  function up() { if (held === 'part') cam.release?.(); held = null }
+  function up(ok = true) { if (stage === 'phone') return phone.up(ok); if (held === 'part') cam.release?.(); held = null }
   const at = (f) => (e) => f((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
   const el = renderer.domElement
-  el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); at(down)(e) })
+  // 手機那面一次只認一根手指；相機要留給兩指推近
+  let finger = null
+  const other = (e) => stage === 'phone' && finger !== null && e.pointerId !== finger
+  el.addEventListener('pointerdown', (e) => { if (other(e) || switching) return; finger = e.pointerId; el.setPointerCapture(e.pointerId); at(down)(e) })
   addEventListener('pointermove', (e) => {
-    at(move)(e)
+    if (other(e)) return
+    const cursor = at(move)(e); if (stage === 'phone') { el.style.cursor = cursor; return }
     el.style.cursor = held ? 'grabbing' : cam.hover?.(ray.ray) ? 'pointer' : 'grab'
   })
-  addEventListener('pointerup', (e) => { up(); if (e.pointerType !== 'mouse') away() })
-  addEventListener('pointercancel', () => { up(); away() }); addEventListener('blur', () => { up(); away() })
+  addEventListener('pointerup', (e) => { if (other(e)) return; finger = null; up(); if (e.pointerType !== 'mouse') away() })
+  addEventListener('pointercancel', (e) => { if (other(e)) return; finger = null; up(false); away() }); addEventListener('blur', () => { finger = null; up(false); away() })
   document.documentElement.addEventListener('pointerleave', () => { if (!held) away() })
   function resize() {
     renderer.setSize(innerWidth, innerHeight); eye.aspect = innerWidth / innerHeight
-    eye.fov = eye.aspect < 1 ? 48 : 28; eye.position.z = Number(q.get('dist') ?? (eye.aspect < 1 ? 11 : 9)); eye.updateProjectionMatrix(); world.resize(innerWidth, innerHeight)
+    eye.fov = eye.aspect < 1 ? 48 : 28; eye.position.z = Number(q.get('dist') ?? (eye.aspect < 1 ? 11 : 9)); eye.updateProjectionMatrix(); world.resize(innerWidth, innerHeight); phone?.resize()
   }
   addEventListener('resize', resize); resize()
 
   // 推近時把鏡頭移到畫面中間
   const hint = createHint(matchMedia('(pointer: coarse)').matches ? '拖曳轉動・兩指推近・花和零件都可以點' : '拖曳轉動・滾輪推近・花和零件都可以點')
-  const dolly = createDolly(renderer.domElement, { active: () => flow.mode === 'home', onUse: hint.hide })
+  const dolly = createDolly(renderer.domElement, { active: () => stage === 'camera' && flow.mode === 'home', onUse: hint.hide })
   renderer.domElement.addEventListener('pointerdown', hint.hide)
   const focus = new THREE.Vector3(), turn = new THREE.Euler()
 
   function quality(id) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, { high: 2, mid: 1.4, low: 1 }[id])); resize()
-    cam.setQuality?.(id); plants.setQuality?.(id); world.setQuality?.(id); document.documentElement.dataset.quality = id
+    cam.setQuality?.(id); plants.setQuality?.(id); world.setQuality?.(id); phone?.setQuality(id); level = id; document.documentElement.dataset.quality = id
+  }
+
+  // 相機和手機兩面：切換時蓋一層淡色，底下換好再掀開
+  let look = null // 相機那面的色調和影子設定，切去手機前記下來，回來時還原
+  const toggle = createSwitch((id) => showStage(id))
+  async function showStage(id) {
+    if (id === stage || switching || flow.mode !== 'home') return
+    switching = true; if (id === 'phone') { flow.cancel(); look = { tone: renderer.toneMapping, shadow: renderer.shadowMap.enabled } }
+    const back = () => { if (look) { renderer.toneMapping = look.tone; renderer.shadowMap.enabled = look.shadow; renderer.shadowMap.needsUpdate = true } }
+    hint.hide(); toggle.busy(true); toggle.set(id); up(false); away(); governor?.rest(4)
+    try {
+      await toggle.veil(true)
+      if (id === 'phone' && !phone) {
+        const { createPhoneStage } = await import('./phone-stage.js')
+        phone = await createPhoneStage({ renderer, quality: level, photos: (n) => flow.photos(n), now: frozen === null ? undefined : new Date(2026, 11, 31, 10, 28), onBusy: (on) => { decorating = on } }); window.__phone = phone
+      }
+      if (id === 'phone') { phone.show(); phone.update(0); await renderer.compileAsync(phone.scene, phone.eye).catch(() => {}); phone.render() } else { phone.hide(); back() }
+      stage = id
+    } catch (e) { console.warn('手機沒載成功', e); toggle.set(stage); if (stage === 'camera') { phone?.hide(); back() } }
+    toggle.veil(false); toggle.busy(false); switching = false; governor?.rest(2)
   }
 
   let last = 0, time = 0
   const lean = { x: 0, y: 0 }, home = [0, 0, 0, 0, 0, 0, 1]
   function step(dt) {
-    time += dt
+    time += dt; toggle.away(flow.mode !== 'home' || decorating)
+    if (stage === 'phone') return phone.update(dt)
     if (view === 'hero') {
       if (held !== 'orbit') { // 放手後有慣性，停一下再慢慢轉回正面
         orbit.yaw += orbit.vy * dt * 60; orbit.pitch += orbit.vp * dt * 60
@@ -124,10 +151,11 @@ export function start(opts = {}) {
     plants.setPointer(ray.ray, ndc); world.setPointer(ndc)
     cam.update(dt, time); plants.group.position.copy(cam.anchors.lens.position); plants.update(dt, time); world.update(dt, time)
   }
+  const draw = () => (stage === 'phone' ? phone.render() : world.render())
   if (frozen !== null) {
     // 截圖用：固定步長跑到指定秒數，每次結果一樣；window.__poke 可以模擬滑鼠
-    const go = (sec) => { for (let i = 0; i < Math.round(sec * 60); i++) step(1 / 60); world.render() }
-    go(frozen); window.__step = go; window.__pointer = (x, y) => ndc.set(x, y); Object.assign(window, { __flow: flow, __down: down, __move: move, __up: up }); window.__ready = true
+    const go = (sec) => { for (let i = 0; i < Math.round(sec * 60); i++) step(1 / 60); draw() }
+    go(frozen); window.__step = go; window.__pointer = (x, y) => ndc.set(x, y); Object.assign(window, { __flow: flow, __down: down, __move: move, __up: up, __stage: showStage }); window.__ready = true
     if (q.has('quality')) quality(q.get('quality'))
   } else {
     governor = createGovernor(quality, q.get('quality') ?? 'high'); governor.rest(5)
@@ -142,10 +170,10 @@ export function start(opts = {}) {
     let warmed = false
     renderer.setAnimationLoop((ms) => {
       const gap = last ? ms - last : 16; last = ms; if (flow.covered) return // 相簿蓋住整面，不用畫
-      step(Math.min(0.05, gap / 1000)); world.render(); governor.frame(gap); window.__ready = true
-      if (!warmed && time > 3.5) { warmed = true; world.warm?.() }
+      step(Math.min(0.05, gap / 1000)); draw(); governor.frame(gap); window.__ready = true
+      if (!warmed && time > 3.5 && stage === 'camera' && !switching) { warmed = true; world.warm?.() }
     })
   }
   window.__info = () => ({ ...renderer.info.render, quality: document.documentElement.dataset.quality })
-  window.__quality = quality; window.__dolly = dolly
+  window.__quality = quality; window.__tone = () => ({ now: renderer.toneMapping, camera: look?.tone }); window.__dolly = dolly
 }

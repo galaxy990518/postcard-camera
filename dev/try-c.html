@@ -1,0 +1,33 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>丙：銀粉辣妹機</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#e9e4f0}canvas{display:block;touch-action:none}</style>
+<script type="module">
+// 參數：open=0..1  quality=high|mid|low  view=hero|front|side|back  turn=弧度  pull=0..1（拉天線）  press=鍵名,鍵名  at=x,y,z&zoom=倍數（靠近看某一點，機身座標）
+//       strip=k,k,k（同一張圖排好幾個開合角度）
+//       still（不動，截圖用）  ui=0（不用螢幕分頁的畫面，只看模型自帶的）。不加 still：拖曳可以轉，點一下手機打開或闔上
+import * as THREE from 'three'
+import { createModel } from '/src/phone/models/c.js'
+import { outerLcd, mainLcd } from '/src/phone/models/c-art.js'
+const q = new URLSearchParams(location.search), still = q.has('still'), quality = q.get('quality') ?? 'high'
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 2)); r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = quality !== 'low'; r.shadowMap.type = THREE.PCFShadowMap; document.body.append(r.domElement)
+const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 100), rig = new THREE.Group(), t = createModel({ renderer: r, quality }); eye.position.z = 9; rig.add(t.group); scene.add(rig, t.lights, t.backdrop)
+let ui = null
+if (q.get('ui') !== '0') try { const f = await fetch('/src/phone/ui.js'); if (/javascript/.test(f.headers.get('content-type'))) { ui = (await import(/* @vite-ignore */ '/src' + '/phone/ui.js')).createPhoneUI({ skin: 'c' }); await ui.ready; ui.setState(q.get('state') ?? 'idle'); ui.update(0.3) } } catch (e) { console.warn('螢幕分頁的畫面還不能用', e.message); ui = null }
+for (const [id, make] of [['main', mainLcd], ['outer', outerLcd]]) { const m = t.screens[id].material; if (ui) { m.map = new THREE.CanvasTexture(ui[id]); m.map.colorSpace = THREE.SRGBColorSpace; m.map.anisotropy = 8 } else m.map = make(new Date()) }
+const VIEW = { hero: [[0.1, -0.44, -0.1], [0.06, -0.36, -0.2]], front: [[0, 0, 0], [0, 0, 0]], side: [[0, -1.35, 0], [0, -1.35, 0]], back: [[0, 2.8, 0], [0, 2.8, 0]] }[q.get('view') ?? 'hero']
+let k = Number(q.get('open') ?? 0), goal = k > 0.5 ? 1 : 0, spin = Number(q.get('turn') ?? 0), tilt = 0, time = 0
+t.antenna.object.position.y = t.antenna.travel * Number(q.get('pull') ?? 0)
+for (const id of (q.get('press') ?? '').split(',').filter(Boolean)) t.keys[id].object.position.z = -t.keys[id].travel
+function pose() { t.pose(k); const u = Math.min(1, Math.max(0, k)); rig.rotation.set(...VIEW[0].map((a, i) => a + (VIEW[1][i] - a) * u)); rig.rotation.y += spin; rig.rotation.x += tilt; t.update(0.016, time) }
+function size() { const w = innerWidth, h = innerHeight; r.setSize(w, h); eye.aspect = w / h; eye.fov = w < h ? 46 : 28; eye.clearViewOffset(); eye.updateProjectionMatrix(); eye.updateMatrixWorld(); pose(); rig.updateMatrixWorld(true)
+  if (q.has('at')) { const v = new THREE.Vector3(...q.get('at').split(',').map(Number)); (q.has('lid') ? t.lid : t.hook.parent).localToWorld(v); v.project(eye); const z = Number(q.get('zoom') ?? 3); eye.setViewOffset(w, h, (v.x + 1) / 2 * w - w / z / 2, (1 - v.y) / 2 * h - h / z / 2, w / z, h / z) } }
+size(); addEventListener('resize', size); const draw = () => r.render(scene, eye); draw()
+// 模型本身的三角形和 draw call：影子不重畫、扣掉背景
+window.__info = () => { const s = r.shadowMap; s.autoUpdate = false; t.backdrop.visible = false; draw(); const { triangles, calls } = r.info.render; s.autoUpdate = true; t.backdrop.visible = true; draw(); return { triangles, calls, all: r.info.render.triangles, allCalls: r.info.render.calls, memory: { ...r.info.memory } } }
+if (q.has('strip')) { // 一格一個角度，看動作連不連貫
+  const list = q.get('strip').split(',').map(Number), w = innerWidth / list.length; r.setScissorTest(true); eye.aspect = w / innerHeight; eye.fov = 34; eye.updateProjectionMatrix()
+  list.forEach((x, i) => { k = x; pose(); r.setViewport(i * w, 0, w, innerHeight); r.setScissor(i * w, 0, w, innerHeight); draw() })
+}
+Object.assign(window, { __t: t, __THREE: THREE, __createModel: createModel, __r: r, __scene: scene, __eye: eye, __draw: draw }); window.__ready = true
+if (!still) { let d = null, v = 0, last = 0; const el = r.domElement; el.onpointerdown = (e) => { el.setPointerCapture(e.pointerId); d = [e.clientX, e.clientY, spin, tilt, 0] }; el.onpointermove = (e) => { if (!d) return; d[4] = Math.max(d[4], Math.hypot(e.clientX - d[0], e.clientY - d[1])); spin = d[2] + (e.clientX - d[0]) * 0.008; tilt = Math.max(-1, Math.min(1, d[3] + (e.clientY - d[1]) * 0.006)) }; el.onpointerup = () => { if (d && d[4] < 6) goal = goal ? 0 : 1; d = null }
+  r.setAnimationLoop((ms) => { const dt = Math.min(0.033, (ms - last) / 1000 || 0.016); last = ms; time += dt; v += ((goal - k) * 170 - v * 17) * dt; k = Math.min(1.08, Math.max(-0.05, k + v * dt)); if (ui) { const f = ui.update(dt); if (f & 1) t.screens.main.material.map.needsUpdate = true; if (f & 2) t.screens.outer.material.map.needsUpdate = true } pose(); draw() }) }
+</script></html>

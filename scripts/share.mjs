@@ -8,7 +8,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 async function shoot(path, width, height, query, css, html = '', type = 'png') {
   const p = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 })
   await p.goto(`${url}?t=1.2&${query}`, { waitUntil: 'commit' }); await p.waitForFunction('window.__ready', null, { timeout: 60000 })
-  await p.evaluate(([css, html]) => { document.querySelector('#load')?.remove(); const s = document.createElement('style'); s.textContent = `#ui{display:none}${css}`; document.head.append(s); document.body.insertAdjacentHTML('beforeend', html); return document.fonts.ready }, [css, html])
+  await p.evaluate(([css, html]) => { document.querySelector('#load')?.remove(); const s = document.createElement('style'); s.textContent = `#ui,.sw{display:none}${css}`; document.head.append(s); document.body.insertAdjacentHTML('beforeend', html); return document.fonts.ready }, [css, html])
   await p.evaluate(() => document.fonts.load('700 40px "LXGW WenKai TC"', '明信片相機放一張照片，印成明信片')); await p.waitForTimeout(500)
   await p.screenshot({ path, type, ...(type === 'jpeg' ? { quality: 88 } : {}) }); await p.close(); console.log(path)
 }

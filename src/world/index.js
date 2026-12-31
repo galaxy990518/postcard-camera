@@ -31,9 +31,9 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
   const light = createLight({ renderer, scene }), hello = createHello(renderer), front = createForeground(), post = createPost(renderer), backdrop = createBackdrop(renderer, post.shared), ui = createUI(onTheme, onMake)
   front.group.userData.still = true; scene.add(hello.mesh, front.group)
   const stages = {}, ptr = new THREE.Vector2(), aim = new THREE.Vector2(), calm = matchMedia('(prefers-reduced-motion: reduce)')
-  let id = null, now = 0, since = Infinity, quality = 'high', dead = false, warming = null
+  let id = null, now = 0, since = Infinity, quality = 'high', rich = false, dead = false, warming = null
   const jobs = {}, prepare = (k) => (jobs[k] ??= job(build(k)))
-  function* build(k) { const s = yield* STAGES[k]({ renderer, shared: post.shared }); s.setQuality?.(quality); s.resize(camera); stages[k] = s; return s }
+  function* build(k) { const s = yield* STAGES[k]({ renderer, shared: post.shared }); s.setQuality?.(quality); s.setRich?.(rich); s.resize(camera); stages[k] = s; return s }
   const stage = (k) => stages[k] ?? prepare(k).finish()
 
   // 不推進時間，只把東西擺到該在的位置：第一次更新前、改視窗大小後都要用
@@ -81,6 +81,8 @@ export function createWorld({ renderer, scene, camera, onTheme, onMake }) {
     },
     // home、frame、print、result：收起首頁按鈕；取景和看明信片時 HELLO 退到背景
     setMode(mode) { ui.setMode(mode); hello.fade(mode === 'frame' || mode === 'result' ? 0.14 : 1) },
+    // 商品照：y2k 的背景稍微失焦、泡泡換成有反射和虹彩的。預設關，手機頁才開
+    setProduct(on) { rich = on; hello.soften(on); for (const k in stages) stages[k].setRich?.(on); backdrop.refresh() },
     setPointer(ndc) { if (Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1) aim.copy(ndc) },
     resize(w, h) { hello.resize(camera); front.resize(camera); post.resize(w, h); for (const k in stages) stages[k].resize(camera); place() },
     // high 全開；mid 關顆粒、背景和陰影貼圖小一號；low 再小，海面碎光少一層

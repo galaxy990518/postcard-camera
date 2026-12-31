@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>摺疊手機測試台</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#dae9ff;color:#101e42;font:600 14px/1.3 system-ui,sans-serif;overflow:hidden}
+  canvas{display:block;touch-action:none;cursor:grab}
+  #bar{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;justify-content:center;flex-wrap:wrap;gap:7px;width:max-content;max-width:98%}
+  #bar[hidden]{display:none}
+  fieldset{display:flex;margin:0;padding:4px;border:1px solid white;border-radius:24px;background:#ffffffdc;box-shadow:0 4px 16px #28345924;gap:2px}
+  button{border:0;border-radius:20px;color:inherit;background:transparent;cursor:pointer;font:inherit;padding:8px 14px}
+  button:hover{background:#dfe8fa}
+  button[aria-pressed=true]{background:#202f5c;color:white}
+  button[aria-busy=true]{background:#dfe8ff;color:#103db3}
+  #fold{background:#1952d6;color:white}
+  @media(max-width:650px){button{padding:8px 10px}#bar{max-width:360px;gap:4px}fieldset{padding:2px}}
+</style>
+<nav id="bar" aria-label="手機測試台">
+  <fieldset id="models" aria-label="機型">
+    <button value="a">甲 銀色</button><button value="b">乙 果凍</button><button value="c">丙 銀粉</button>
+  </fieldset>
+  <fieldset id="quality" aria-label="畫質">
+    <button value="high">高</button><button value="mid">中</button><button value="low">低</button>
+  </fieldset>
+  <fieldset><button id="reset">轉回來</button><button id="fold">打開</button></fieldset>
+</nav>
+<script type="module">
+// ?model=a|b|c&quality=high|mid|low&open=0..1&t=秒&nobar，另可用 view=front、box。
+// t 定格，__step(秒) 往前走，__phone.press('ok') / release() 測鍵盤。
+import * as THREE from 'three'
+import { createPhone } from '/src/phone/engine.js'
+import { createPhoneUI } from '/src/phone/ui.js'
+
+const q = new URLSearchParams(location.search), frozen = q.has('t')
+const bar = document.querySelector('#bar'), fold = document.querySelector('#fold')
+bar.hidden = q.has('nobar')
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: frozen })
+renderer.shadowMap.type = THREE.PCFShadowMap
+const canvas = renderer.domElement
+document.body.prepend(canvas)
+const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 100)
+const toneFor = id => id === 'a' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping
+const rig = new THREE.Group(), phone = createPhone({ renderer, toneFor, model: q.get('model'), quality: q.get('quality'), box: q.has('box') })
+scene.add(rig, phone.lights, phone.backdrop)
+rig.add(phone.group)
+phone.setOpenness(THREE.MathUtils.clamp(Number(q.get('open')) || 0, 0, 1))
+await phone.ready
+
+const ui = createPhoneUI({ skin: phone.modelId })
+await ui.ready
+ui.setState(q.get('state') || 'idle')
+phone.onKey = key => ui.key(key)
+phone.onOpen = open => { fold.textContent = open ? '闔上' : '打開' }
+phone.onOpen(phone.opening)
+fold.onclick = () => phone.setOpen(!phone.opening)
+
+const { lerp, clamp } = THREE.MathUtils
+const views = {
+  a: [[0.1, -0.42, -0.16], [0.02, -0.26, -0.08]],
+  b: [[0.1, 0.42, -0.13], [0.02, 0.3, -0.17]],
+  c: [[0.1, -0.44, -0.1], [0.06, -0.36, -0.2]],
+}
+const turn = new THREE.Vector2(), target = new THREE.Vector2()
+document.querySelector('#reset').onclick = () => target.set(0, 0)
+let skin, level, time = 0
+function resize() {
+  renderer.setSize(innerWidth, innerHeight)
+  eye.aspect = innerWidth / innerHeight
+  const bottom = bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top
+  eye.zoom = Math.max(0.35, 1 - bottom / innerHeight)
+  eye.setViewOffset(innerWidth, innerHeight, 0, bottom / 2, innerWidth, innerHeight)
+  eye.updateMatrixWorld()
+}
+function select(container, id) {
+  document.querySelectorAll(container + ' button').forEach(b => b.setAttribute('aria-pressed', String(b.value === id)))
+}
+function step(dt) {
+  time += dt
+  turn.lerp(target, 1 - Math.exp(-12 * dt))
+  const [a, b] = views[phone.visibleId]
+  const angle = i => q.get('view') === 'front' ? 0 : lerp(a[i], b[i], phone.openness)
+  rig.rotation.set(angle(0) + turn.y, angle(1) + turn.x, angle(2), 'ZXY')
+  phone.update(dt, time)
+  const id = phone.visibleId, changed = skin !== id
+  if (changed) {
+    skin = id
+    ui.setSkin(id)
+    renderer.toneMapping = toneFor(id)
+    select('#models', id)
+  }
+  if (level !== phone.quality) {
+    level = phone.quality
+    renderer.shadowMap.enabled = level !== 'low'
+    renderer.setPixelRatio(Math.min(devicePixelRatio, { high: 2, mid: 1.4, low: 1 }[level]))
+    select('#quality', level)
+    resize()
+  }
+  // 拉長天線時保留頂部空間。直式視窗打開翻蓋後，機身變窄，可以再靠近看。
+  const extra = phone.antennaExtension * (1 - phone.openness)
+  eye.position.z = (9.8 + 0.9 * extra) * Math.max(1, lerp(0.66, 0.54, phone.openness) / eye.aspect)
+  const dirty = ui.update(dt)
+  if (changed || (dirty & 1)) phone.setScreen(ui.main)
+  if (changed || (dirty & 2)) phone.setOuterScreen(ui.outer)
+}
+const draw = () => renderer.render(scene, eye)
+function advance(seconds) {
+  const n = Math.ceil(seconds * 60)
+  if (!n) step(0)
+  for (let i = 0; i < n; i++) step(seconds / n)
+  draw()
+}
+function info() {
+  let triangles = 0, calls = 0
+  phone.group.traverseVisible(o => {
+    if (!o.isMesh) return
+    const g = o.geometry
+    triangles += (g.index?.count ?? g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1)
+    calls++
+  })
+  return { model: phone.modelId, quality: phone.quality, triangles, calls, frame: { ...renderer.info.render }, memory: { ...renderer.info.memory } }
+}
+Object.assign(window, { __phone: phone, __renderer: renderer, __eye: eye, __scene: scene, __rig: rig, __screen: ui, __step: advance, __info: info, THREE })
+step(0)
+advance(frozen ? Math.max(0, Number(q.get('t')) || 0) : 0)
+window.__ready = true
+addEventListener('resize', () => { resize(); draw() })
+
+if (!frozen) {
+  for (const b of document.querySelectorAll('#models button')) {
+    const label = b.textContent
+    b.onclick = async () => {
+      const timer = setTimeout(() => {
+        b.setAttribute('aria-busy', 'true')
+        b.textContent = label[0] + ' 載入中'
+      }, 120)
+      try { await phone.setModel(b.value) }
+      finally {
+        clearTimeout(timer)
+        b.removeAttribute('aria-busy')
+        b.textContent = label
+      }
+    }
+  }
+  for (const b of document.querySelectorAll('#quality button')) b.onclick = () => phone.setQuality(b.value)
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
+  function at(e) {
+    ndc.set(2 * e.clientX / innerWidth - 1, 1 - 2 * e.clientY / innerHeight)
+    ray.setFromCamera(ndc, eye)
+    return ray.ray
+  }
+  let down = null, keyboard = null, last = null
+  canvas.onpointerdown = e => {
+    if (down || e.button !== 0) return
+    if (keyboard) { phone.release(); keyboard = null }
+    canvas.setPointerCapture(e.pointerId)
+    // 點蓋子會開闔，從蓋子起拖也能旋轉。其他零件在按下那一刻就反應。
+    const r = at(e), lid = phone.partAt(r) === 'lid'
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, start: target.clone(), lid, hit: !lid && phone.press(r) }
+    canvas.style.cursor = 'grabbing'
+  }
+  canvas.onpointermove = e => {
+    if (!down) { canvas.style.cursor = phone.hover(at(e)) ? 'pointer' : 'grab'; return }
+    if (e.pointerId !== down.id) return
+    const x = e.clientX - down.x, y = e.clientY - down.y
+    if (down.hit) phone.drag(at(e), x / innerHeight, -y / innerHeight)
+    else if (!down.lid || Math.hypot(x, y) > 5) {
+      down.lid = false
+      target.set(down.start.x + x * 0.009, clamp(down.start.y + y * 0.007, -1.3, 1.3))
+    }
+  }
+  canvas.onpointerup = e => { if (e.pointerId === down?.id && down.lid) phone.setOpen(!phone.opening) }
+  canvas.onlostpointercapture = () => { down = null; phone.release(); canvas.style.cursor = 'grab' }
+  const codes = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'end', Backspace: 'clr', q: 'softL', e: 'softR', c: 'call' }
+  addEventListener('keydown', e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || down) return
+    const key = codes[e.key] ?? (/^[0-9*#]$/.test(e.key) ? e.key : null)
+    if (!key && e.key !== ' ') return
+    e.preventDefault()
+    if (key) { if (phone.press(key)) keyboard = e.code }
+    else if (!e.repeat) fold.click()
+  })
+  addEventListener('keyup', e => {
+    if (keyboard === e.code) { phone.release(); keyboard = null }
+  })
+  addEventListener('blur', () => { phone.release(); down = keyboard = null })
+  renderer.setAnimationLoop(ms => {
+    step(last === null ? 0 : Math.min(0.25, (ms - last) / 1000))
+    last = ms
+    draw()
+  })
+}
+</script>
+</html>

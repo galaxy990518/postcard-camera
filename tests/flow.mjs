@@ -70,11 +70,39 @@ async function run(name, { width, height, theme, photo, message, auto, format })
   } catch (e) { failed++; console.error(`${name}：失敗\n`, e.message, errors); await page.screenshot({ path: `輸出/測試失敗_${name}.png`, timeout: 60000 }).catch(() => {}) } finally { await page.close() }
 }
 
+// 手機那一面：換三支、按鍵、放照片、裝飾、記住排法、回相機
+async function phone(name) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 640 } }), errors = []
+  page.setDefaultTimeout(120000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  const step = (s) => page.evaluate((s) => window.__step(s), s), kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('postcard-phone-deco') ?? '{}'))
+  const open = async () => { await page.goto(`${url}?t=0&quality=low`, { waitUntil: 'commit' }); await page.waitForFunction('window.__ready'); await page.getByRole('button', { name: '手機', exact: true }).click(); await page.waitForFunction("document.documentElement.dataset.stage === 'phone' && !document.querySelector('.sw.busy')"); await step(0.1) }
+  try {
+    await open(); const tone = await page.evaluate(() => window.__tone()); log(`${name}：手機打開了`)
+    for (const id of ['a', 'b', 'c']) { await page.locator(`.ph-models input[value=${id}]`).check(); await page.waitForFunction((id) => window.__phone.phone.modelId === id, id); await step(0.8); assert.equal(await page.evaluate(() => window.__phone.phone.visibleId), id, '要換到選的那支') }
+    log(`${name}：三支都換得過去`)
+    const keys = await page.evaluate(() => { const { phone, ui } = window.__phone, seen = []; for (const k of ['ok', 'right', 'end', 'softR']) { phone.press(k); phone.release(); seen.push(ui.state) } phone.press('end'); phone.release(); return seen })
+    assert.deepEqual(keys, ['menu', 'menu', 'idle', 'album'], '按鍵要能操作選單')
+    const photo = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 200, 100); return c.toDataURL().split(',')[1] })
+    const look = () => page.evaluate(() => window.__phone.ui.main.toDataURL()), before = await look()
+    await page.setInputFiles('.ph input[type=file]', { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(photo, 'base64') }); await page.waitForFunction('window.__phone.phone.opening'); await step(1.5)
+    assert.notEqual(await look(), before, '照片要變成桌布'); assert.ok(await page.evaluate(() => window.__phone.phone.openness > 0.95), '放照片後手機要打開'); log(`${name}：按鍵和桌布正常`)
+    // 拖照片進來要變桌布，不能跑去相機的取景
+    await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 50; const b = await new Promise((ok) => c.toBlob(ok)), d = new DataTransfer(); d.items.add(new File([b], 'x.png', { type: 'image/png' })); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })) }); await page.waitForTimeout(500); await step(0.2)
+    assert.equal(await page.evaluate(() => window.__flow.mode), 'home', '手機頁拖照片不能進相機流程')
+    await page.getByRole('button', { name: '裝飾', exact: true }).click(); await step(1); await page.getByRole('button', { name: '幫我排' }).click(); const n = (await kept()).c?.length; assert.ok(n > 10, `一鍵排要貼上裝飾：${n}`)
+    await page.getByRole('button', { name: '全部拿掉' }).click(); assert.equal((await kept()).c.length, 0); await page.getByRole('button', { name: '復原' }).click(); assert.equal((await kept()).c.length, n, '復原要拿得回來')
+    await page.getByRole('button', { name: '完成' }).click(); await step(0.2); await page.getByRole('button', { name: '相機', exact: true }).click(); await page.waitForFunction("document.documentElement.dataset.stage === 'camera' && !document.querySelector('.sw.busy')"); await step(0.1)
+    const [was, is] = await page.evaluate(() => [window.__tone().camera, window.__tone().now]); assert.equal(is, was, '切回相機色調要還原'); assert.notEqual(tone.now, was)
+    await open(); assert.equal(await page.evaluate(() => { let n = 0; window.__phone.phone.model.lid.getObjectByName('phone-deco')?.traverse((m) => { if (m.name === 'shadow') n = m.count }); return n }), n, '重開網頁要記得裝飾')
+    assert.deepEqual(errors, [], '不能有網頁錯誤'); log(`${name}：通過`)
+  } catch (e) { failed++; console.error(`${name}：失敗\n`, e.message, errors); await page.screenshot({ path: `輸出/測試失敗_${name}.png`, timeout: 60000 }).catch(() => {}) } finally { await page.close() }
+}
+
 const CASES = {
   電腦橫式: { width: 960, height: 540, theme: 'orchard', photo: [1200, 800], message: '今天的海好藍，下次一起來', auto: 'land', format: 'land' },
   手機直式: { width: 390, height: 844, theme: 'y2k', photo: [800, 1200], message: 'Wish you were here', auto: 'tall', format: 'story' },
 }
 const pick = process.argv[2] // 只跑一種：npm test -- 手機直式
-if (pick && !CASES[pick]) throw new Error(`沒有這個測試：${pick}`)
-await Promise.all(Object.entries(CASES).filter(([k]) => !pick || k === pick).map(([k, v]) => run(k, v)))
+if (pick && pick !== '手機玩法' && !CASES[pick]) throw new Error(`沒有這個測試：${pick}`)
+await Promise.all(Object.entries(CASES).filter(([k]) => !pick || k === pick).map(([k, v]) => run(k, v)).concat(!pick || pick === '電腦橫式' || pick === '手機玩法' ? phone('手機玩法') : []))
 await browser.close(); await server.close(); process.exit(failed ? 1 : 0)

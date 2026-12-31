@@ -13,7 +13,7 @@ const POSES = {
 }
 const MAX_SIDE = 3000
 
-export function createFlow({ scene, eye, cam, plants, world, theme }) {
+export function createFlow({ scene, eye, cam, plants, world, theme, onDrop }) {
   let mode = 'home', photo = null, message = '', job = 0, age = 9
   let format = DEFAULT_FORMAT, chosen = false // chosen：使用者自己選過尺寸，換照片時就不自動改
   const canvas = document.createElement('canvas'), cur = [0, 0, 0, 0, 0, 0, 1]
@@ -107,7 +107,7 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
 
   // 直接把照片拖進網頁也可以
   addEventListener('dragover', (e) => e.preventDefault())
-  addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && mode !== 'print') open(f) })
+  addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if (f && !onDrop?.(f) && mode !== 'print') open(f) })
   cam.onShutter = shoot; cam.onZoom = (v) => ui.setZoom?.(v)
 
   // 明信片放大到剛好：橫式放右邊，直式放在面板上方
@@ -121,8 +121,9 @@ export function createFlow({ scene, eye, cam, plants, world, theme }) {
   }
   const chase = (a, b, k) => { for (let i = 0; i < 7; i++) a[i] += (b[i] - a[i]) * k }
   return {
+    cancel() { job++; ui.busy?.(false) }, // 照片讀到一半就切去手機：這張不要了
     pick, open, shoot, save, go, get mode() { return mode }, get canvas() { return canvas },
-    get covered() { return covered },
+    get covered() { return covered }, photos: (n) => album.photos?.(n) ?? Promise.resolve([]),
     // 開場：從下方轉著飛進來
     intro() { cur.splice(0, 7, 0.6, -5.2, -1.5, 0.9, -0.42 - Math.PI * 1.6, 0.35, 0.55); age = 0 },
     setFormat, get format() { return format },

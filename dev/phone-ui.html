@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>手機螢幕 ‧ 點陣測試</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#080e1b;color:#f5faff;font:18px system-ui,sans-serif}
+  h1,figure{margin:0}
+  main{width:1600px;padding:0 32px}
+  header{height:82px;display:flex;align-items:center;gap:22px;border-bottom:1px solid #344259}
+  h1{font-size:30px;letter-spacing:2px}
+  header b{color:var(--lit);font:bold 32px monospace}
+  header span{margin-left:auto;color:#abbacf;font:18px monospace;letter-spacing:2px}
+  section{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 32px}
+  section:last-child{margin-top:25px;border-top:1px solid #344259;grid-template-columns:repeat(5,1fr);gap:0}
+  figcaption{height:54px;display:flex;align-items:center;gap:14px;font-weight:600;letter-spacing:1px}
+  figcaption span{color:var(--lit);font:16px monospace}
+  figure{display:grid;justify-items:center;background:#10192b;padding-bottom:0}
+  figure figcaption{justify-self:start;padding-left:14px}
+  section:first-of-type figure{height:510px;background:transparent;grid-template-rows:54px 456px}
+  section:first-of-type figcaption{padding-left:0}
+  section:last-of-type figure{padding-bottom:12px;grid-template-rows:54px 174px}
+  section:last-of-type figcaption{justify-self:center;padding-left:0}
+  canvas{align-self:center;image-rendering:pixelated;outline:1px solid #374257}
+  #live{max-width:880px;margin:40px auto;text-align:center;padding:10px}
+  #live canvas{max-width:100%;height:auto;vertical-align:top;margin:12px}
+  button,input{font:inherit;color:white;background:#1c304a;border:1px solid #496385;margin:4px;padding:6px 14px}
+  button{cursor:pointer}button:hover{background:#315077}
+  #live p{color:#bccde4;font-size:15px}
+</style>
+<body>
+<script type="module">
+import { createPhoneUI } from '/src/phone/ui.js'
+
+const q = new URLSearchParams(location.search)
+const models = { a: '甲　銀色未來機', b: '乙　透明果凍機', c: '丙　銀粉辣妹機' }
+const skin = q.get('skin') || 'a'
+const ui = createPhoneUI({ skin })
+await ui.ready
+const photos = []
+for (const url of ['/icons/icon-512.png', '/share.jpg']) {
+  const img = new Image()
+  img.src = url
+  await img.decode()
+  photos.push(img)
+}
+const states = { idle: '待機', boot: '開機', menu: '選單', call: '來電', talk: '通話中', album: '相簿', wallpaper: '照片桌布', off: '關機' }
+const show = (s, data = {}) => ui.setState(s === 'wallpaper' ? 'idle' : s, { photo: s === 'wallpaper' ? photos[0] : null, ...data })
+const size = c => c.width / 6 + ' × ' + c.height / 6
+window.__screen = ui
+window.__info = () => ({ skin, main: size(ui.main), outer: size(ui.outer), state: ui.state })
+
+if (!q.has('live')) {
+  // 固定測試時刻，星期與整月排列仍由 UI 計算。1600 × 1390
+  const now = q.has('now') ? new Date(q.get('now')) : new Date(2001, 11, 31, 10, 28)
+  document.body.style.setProperty('--lit', { a: '#80ddff', b: '#ffab45', c: '#ff74b6' }[skin])
+  document.body.innerHTML = '<main><header><b>LCD / ' + skin.toUpperCase() + '</b><h1>' + models[skin] + '</h1><span>MAIN　' + size(ui.main) + '　　 OUTER　' + size(ui.outer) + '</span></header><section></section><section></section></main>'
+  const [main, outer] = document.querySelectorAll('section')
+  function snapshot(parent, src, title) {
+    const c = document.createElement('canvas')
+    c.width = src.width
+    c.height = src.height
+    c.style.width = c.width / 2 + 'px'
+    c.style.imageRendering = 'auto'
+    c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0)
+    const fig = document.createElement('figure')
+    fig.innerHTML = '<figcaption><span>' + title + '</span>' + states[current] + '</figcaption>'
+    fig.append(c)
+    parent.append(fig)
+  }
+  let current
+  for (current of Object.keys(states)) {
+    show(current, { now, photos })
+    if (current === 'menu') ui.key('right')
+    ui.update(({ boot: 1.6, talk: 87, call: .4 })[current] ?? 0)
+    snapshot(main, ui.main, '0' + (main.children.length + 1))
+    if (['idle','boot','call','talk','off'].includes(current)) snapshot(outer, ui.outer, '外')
+  }
+} else {
+  const live = document.createElement('div')
+  live.id = 'live'
+  document.body.append(live)
+  const buttons = (entries, fn) => {
+    const row = document.createElement('div')
+    for (const [id, label] of Object.entries(entries)) {
+      const b = document.createElement('button')
+      b.textContent = label
+      b.onclick = () => fn(id)
+      row.append(b)
+    }
+    live.append(row)
+  }
+  const resize = () => {
+    ui.main.style.width = ui.main.width / 2 + 'px'
+    ui.outer.style.width = ui.outer.width / 2 + 'px'
+  }
+  buttons(models, id => { ui.setSkin(id); resize() })
+  buttons(states, s => show(s))
+  live.append(ui.main, ui.outer)
+  resize()
+  buttons({ softL:'左軟鍵', up:'↑', down:'↓', left:'←', right:'→', ok:'確定', call:'接聽', end:'掛斷', softR:'右軟鍵' }, ui.key)
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.multiple = true
+  input.accept = 'image/*'
+  input.onchange = async () => {
+    if (!input.files.length) return
+    const local = []
+    for (const file of input.files) local.push(await createImageBitmap(file))
+    ui.setState('album', { photos: local })
+  }
+  live.append(input)
+  live.insertAdjacentHTML('beforeend','<p>方向鍵移動或換照片，Enter 確定，Esc 返回。可選多張照片在本機預覽。</p>')
+  addEventListener('keydown', e => {
+    const k = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', Enter:'ok', Escape:'end' }[e.key] || (/^[0-9]$/.test(e.key) ? e.key : null)
+    if (k) { e.preventDefault(); ui.key(k) }
+  })
+  show(q.get('state') || 'idle', { photos })
+  let prev = performance.now()
+  function tick(now) {
+    ui.update((now - prev) / 1000)
+    prev = now
+    requestAnimationFrame(tick)
+  }
+  tick(prev)
+}
+window.__ready = true
+</script>
+</body>
+</html>

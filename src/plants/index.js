@@ -11,7 +11,7 @@ import { gelMat, gelU } from './gel.js'
 export function createPlants() {
   const group = new THREE.Group(); group.name = 'plants'
   const cache = {} // 每套主題只建一次，切換時只換顯示，不重建也不漏記憶體
-  const falls = {}, petals = () => (LAYOUTS[cur.id].kit ? (falls.candy ??= createFall(group, { geos: drops(), mat: gelMat(), colors: [C.pink, C.cyan, C.lilac, C.pearl] })) : (falls.petal ??= createFall(group))) // 掉落的花瓣，或星星和愛心
+  const falls = {}, petals = () => (LAYOUTS[cur.id].kit ? (falls.candy ??= createFall(group, { geos: drops(), mat: gelMat(), colors: [C.pink, C.cyan, C.white, C.hot] })) : (falls.petal ??= createFall(group))) // 掉落的花瓣，或星星和蝴蝶
   let cur = null, last = null, first = true, idle = 0
   let level = 'high'
   const input = { ray: new THREE.Ray(), ndc: new THREE.Vector2(9, 9), on: false }

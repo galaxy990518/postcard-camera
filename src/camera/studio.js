@@ -5,27 +5,18 @@ import * as THREE from 'three'
 const TINT = { // 頂、水平、地
   orchard: ['#fff6e6', '#b98c55', '#ff9a1c'], island: ['#f4fdff', '#6fa9b4', '#12b5b0'], sunset: ['#fff0fa', '#a8608f', '#ff4f8a'],
 }
-// Y2K：藍、水藍、粉的漸層天地加大燈條，鉻面上才有一條一條流動的顏色。暗部是藍紫
+// Y2K：白的柔光箱、灰的牆、黑的隔板，下方一點桃紅反光。銀漆要有灰階才像銀（跟丙手機同一間棚）
 const Y2K = /* glsl */`
   varying vec3 d;
   float box( vec2 p, vec4 b, float s ){ vec2 a = smoothstep( b.xz - s, b.xz + s, p ) * ( 1. - smoothstep( b.yw - s, b.yw + s, p ) ); return a.x * a.y; }
   void main(){
     vec3 n = normalize( d ); vec2 p = degrees( vec2( atan( n.x, n.z ), asin( clamp( n.y, -1., 1. ) ) ) );
-    vec3 blue = vec3( .03, .28, .95 ), aqua = vec3( .06, .66, .95 ), pink = vec3( .95, .10, .46 ), lilac = vec3( .36, .10, .85 ), deep = vec3( .13, .02, .36 );
-    p.y += 7. * sin( radians( p.x ) * 2. );
-    vec3 c = mix( pink, lilac, smoothstep( -10., 10., p.y ) );
-    c = mix( c, deep, smoothstep( 10., 18., p.y ) * smoothstep( 34., 26., p.y ) );
-    c = mix( c, aqua, smoothstep( 27., 40., p.y ) );
-    c = mix( c, blue, smoothstep( 46., 70., p.y ) );
-    c = mix( c, deep, smoothstep( 5., -2., p.y ) * smoothstep( -22., -9., p.y ) );
-    c = mix( c, aqua * .7, smoothstep( -34., -62., p.y ) );
-    c = mix( c, deep, max( box( p, vec4( 64., 104., -40., 60. ), 6. ), box( p, vec4( -108., -70., -40., 60. ), 6. ) ) * .9 );
-    c = mix( c, deep, box( p, vec4( -12., 26., -4., 30. ), 8. ) * .7 );
-    c += vec3( 1. ) * ( box( p, vec4( -62., -30., 22., 54. ), 1.2 ) * 7. + box( p, vec4( 42., 52., -30., 64. ), 1.2 ) * 6. + box( p, vec4( -122., -112., -20., 62. ), 1.5 ) * 4. );
-    c += vec3( 1., .12, .65 ) * ( box( p, vec4( -52., -40., -50., 12. ), 2.5 ) * 3. + box( p, vec4( 148., 172., -12., 60. ), 3. ) * 3.5 );
-    c += vec3( .08, .75, 1. ) * ( box( p, vec4( 16., 60., -54., -36. ), 4. ) * 2.6 + box( p, vec4( 110., 124., -30., 50. ), 2.5 ) * 3. );
-    c += vec3( 1. ) * ( box( p, vec4( -10., 28., 38., 45. ), 2. ) * 2.5 + smoothstep( 76., 84., p.y ) * .8 );
-    gl_FragColor = vec4( c, 1. );
+    vec3 k = mix( vec3( .36, .34, .41 ), vec3( .62, .63, .72 ), smoothstep( -10., 80., p.y ) ); k = mix( k, vec3( .72, .60, .68 ) * .8, smoothstep( -14., -60., p.y ) );
+    k = mix( k, vec3( .035, .03, .05 ), .85 * max( box( p, vec4( 26., 84., -30., 60. ), 8. ), box( p, vec4( -140., -92., -40., 60. ), 9. ) ) ); k = mix( k, vec3( .05, .04, .07 ), .3 * box( p, vec4( -100., 100., -16., 2. ), 7. ) );
+    vec2 q = p; q.y -= ( p.x + 46. ) * .2; k = mix( k, vec3( 1., .99, .98 ) * mix( 1.6, 6., smoothstep( 0., 55., q.y ) ), box( q, vec4( -82., -18., 4., 60. ), 2.5 ) );
+    k += vec3( .95, .97, 1. ) * 9. * box( p, vec4( 102., 112., -40., 66. ), 1.5 ) + vec3( 1., .8, .92 ) * 3. * box( p, vec4( -164., -150., -30., 60. ), 2. ) + vec3( 1. ) * 2.4 * box( p, vec4( 12., 17., -6., 56. ), 1.5 ) + vec3( 1. ) * 1.6 * smoothstep( 74., 84., p.y );
+    k += vec3( 1., .2, .6 ) * 1.6 * box( p, vec4( 148., 176., -30., 40. ), 4. );
+    gl_FragColor = vec4( k, 1. );
   }`
 const FRAG = /* glsl */`
   varying vec3 d; uniform vec3 uT, uH, uG;

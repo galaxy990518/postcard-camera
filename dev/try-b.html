@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><link rel="icon" href="data:,"><title>乙：透明果凍機</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}canvas{display:block}</style>
+<script type="module">
+// ?open=0～1 &quality=high|mid|low &yaw=度 &near=window|keys|inner|hinge|antenna|chin &press=5,up &pull=0～1 &t=秒 &parts（每個零件一種顏色，看點得到什麼）
+import * as THREE from 'three'
+import { createModel } from '/src/phone/models/b.js'
+const q = new URLSearchParams(location.search), k = +(q.get('open') ?? 0), t = Math.min(1, Math.max(0, k)), mix = THREE.MathUtils.lerp
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(r.domElement); r.toneMapping = THREE.NeutralToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap
+const s = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 100), rig = new THREE.Group(); eye.position.z = 9; s.add(rig)
+let b = createModel({ renderer: r, quality: q.get('quality') ?? 'high' }); const put = () => { rig.add(b.group); s.add(b.lights, b.backdrop) }; put()
+const tex = (c) => Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, magFilter: THREE.NearestFilter, anisotropy: 8 })
+// 螢幕分頁的畫面好了就用真的，還沒好先放純色
+const ui = import.meta.glob('/src/phone/ui.js')['/src/phone/ui.js']; let on = null
+try { const u = (await ui()).createPhoneUI({ skin: 'b' }); await u.ready; u.setState('idle', {}); u.update(0.1); on = [tex(u.main), tex(u.outer)] } catch (e) { console.log('螢幕先放純色：' + (e?.message ?? e)) }
+const face = () => { if (on) { b.screens.main.material.map = on[0]; b.screens.outer.material.map = on[1] } else { b.screens.main.material.color.set('#d9f6f4'); b.screens.outer.material.color.set('#ff9a2a') } }; face()
+rig.rotation.set(mix(0.1, 0.02, t), q.has('yaw') ? (+q.get('yaw') * Math.PI) / 180 : mix(0.42, 0.3, t), mix(-0.13, -0.17, t), 'ZXY'); b.pose(k)
+for (const id of (q.get('press') ?? '').split(',').filter(Boolean)) { const o = b.keys[id]; o.object.translateZ(-o.travel); if (o.tilt) o.object.rotation.set(-o.tilt[1] * 0.06, o.tilt[0] * 0.06, 0) }
+b.antenna.object.translateY(b.antenna.travel * +(q.get('pull') ?? 0)); b.update(0, +(q.get('t') ?? 0.65))
+const NEAR = { window: ['lid', 0, 0.6, 0.35, 2.4], keys: ['base', 0, 0.35, -0.1, 4], inner: ['inner', 0, 0.1, 0.06, 3.4], hinge: ['base', 0, 1.7, 0, 4], antenna: ['base', -0.6, 1.9, -0.3, 4], chin: ['base', 0, -1.4, 0, 3.4], ear: ['inner', 0, 1.0, 0.06, 6], low: ['inner', 0, -1.2, 0.06, 6] }
+function size() { const w = innerWidth, h = innerHeight; r.setSize(w, h); eye.aspect = w / h; eye.fov = w < h ? 46 : 28; eye.clearViewOffset(); eye.updateProjectionMatrix(); s.updateMatrixWorld(true); eye.updateMatrixWorld()
+  const n = NEAR[q.get('near')]; if (n) { const o = n[0] === 'base' ? b.group.children[0] : n[0] === 'lid' ? b.lid : b.screens.main.mesh.parent, v = o.localToWorld(new THREE.Vector3(n[1], n[2], n[3])).project(eye), z = n[4]; eye.setViewOffset(w, h, ((v.x + 1) / 2) * w - w / z / 2, ((1 - v.y) / 2) * h - h / z / 2, w / z, h / z) } }
+size(); addEventListener('resize', size)
+if (q.has('parts')) { const c = { lid: '#ff4d6d', base: '#4d7dff', screen: '#ffd23f', antenna: '#00b36b', button: '#ff8a00' }, w = innerWidth, h = innerHeight, ray = new THREE.Raycaster(), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.style.cssText = 'position:fixed;inset:0;opacity:.75'; document.body.append(cv); const g = cv.getContext('2d', { willReadFrequently: true }), seen = new Set(); for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), eye); const p = ray.intersectObject(b.group, true)[0]?.object.userData.part; if (!p) continue; seen.add(p); g.fillStyle = c[p] ?? `hsl(${[...p].reduce((a, v) => a + v.charCodeAt(0) * 47, 0) % 360} 90% 55%)`; g.fillRect(x, y, 7, 7) } window.__parts = [...seen].sort() }
+const draw = () => r.render(s, eye); r.compile(s, eye); draw(); draw()
+// 只算模型自己：不含影子、透光重畫和背景
+const count = () => { let tri = 0, calls = 0; b.group.traverseVisible((o) => { if (o.isMesh) { calls++; tri += ((o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1) } }); return { 三角形: tri, 繪製: calls } }
+Object.assign(window, { THREE, __b: () => b, __swap: (quality) => { b.dispose(); b = createModel({ renderer: r, quality }); put(); face(); b.pose(k); draw() }, __rig: rig, __draw: draw, __renderer: r, __eye: eye, __info: () => ({ ...count(), 整張三角形: r.info.render.triangles, 整張繪製: r.info.render.calls, 記憶體: { ...r.info.memory }, parts: window.__parts }), __ready: true })
+</script></html>

@@ -49,14 +49,13 @@ const baseKind = (k) => ({ hibS: 'hibiscus', orangeS: 'orange' }[k] ?? k.replace
 const FALL = { hibiscus: '#ff2592', coral: '#ff4236', sunny: '#ffc400', blossom: '#ffffff', plumeria: '#fff3c4', poppy: '#3f82ff', clematis: '#8a1ce0', iris: '#9430ec', pinky: '#ff2f98', bud: '#fff8ea', plumbud: '#ffe27a', hibbud: '#f0203c', violetbud: '#8c28dc', pinkbud: '#ff2a86' }
 const HEAVY = { half: 1, orange: 1, slice: 0.8 }
 
-// 千禧花束（kit: 'candy'）：全部是充氣、鉻、果凍的造型，共用一個材質，顏色由 color 決定
-const CANDY = { star: Y.star, heart: Y.heart, flower: Y.flower, fly: Y.butterfly, bow: Y.bow, cherry: Y.cherry, bubble: Y.bubble }
-Object.assign(BUILD, CANDY); HEAVY.cherry = 1
+// 千禧花束（kit: 'candy'）：全部是銀漆、鉻、透明塑膠的造型，共用一個材質，顏色由 color 決定
+const CANDY = { star: Y.star, spark: Y.spark, pill: Y.pill, fly: Y.butterfly, charm: Y.charm }
+Object.assign(BUILD, CANDY); HEAVY.charm = 1
 const candy = (size, off, make) => ({ size, off, variants: 1, candy: true, make })
 Object.assign(SMALL, {
-  beadS: candy(0.08, 0.088, () => Y.bead({})), beadP: candy(0.08, 0.088, () => Y.bead({ kind: 2 })), bubbleS: candy(0.12, 0.13, () => Y.bubble({})),
+  beadS: candy(0.08, 0.088, () => Y.bead({})), beadP: candy(0.08, 0.088, () => Y.bead({ kind: 2 })), sparkS: candy(0.1, 0.06, () => Y.mini({})), bubbleS: candy(0.12, 0.13, () => Y.bubble({})),
 })
-const CANDY_LEAF = { gem: ['#28c8ff', '#a56bff'], foil: ['#ffffff'] }
 
 export function buildTheme(id, layout) {
   const root = new THREE.Group(); root.name = `plants-${id}`
@@ -194,7 +193,7 @@ export function buildTheme(id, layout) {
     const q = offset + i * (sides + 1) + k, s = i / rings, c = c0.clone().lerp(c1, s).multiplyScalar(vine || layout.kit ? 1 : mix(0.02, 1, smooth(0.08, 0.42, s))); c.toArray(colr, q * 3)
   }
   stemGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage)); stemGeo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nv * 3), 3).setUsage(THREE.DynamicDrawUsage))
-  if (layout.kit) stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv).fill(1), 1)) // 果凍軟管
+  if (layout.kit) stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv).fill(2), 1)) // 銀色軟管
   stemGeo.setAttribute('color', new THREE.BufferAttribute(colr, 3)); if (!layout.kit) stemGeo.setAttribute('aThin', new THREE.BufferAttribute(new Float32Array(nv), 1)); 
   for (const b of branches) gridIndex(b.sides, b.rings, [3, 6]).forEach((a, t) => { for (const i of a) stemIx[t].push(i + b.offset) }); stemGeo.userData = { ix: stemIx }
   const stem = new THREE.Mesh(stemGeo, mat('', 'parts')); stem.frustumCulled = false; root.add(add(stem, true, -2))
@@ -211,12 +210,12 @@ export function buildTheme(id, layout) {
   const pal = LEAVES[layout.leaf], leafTex = !layout.kit && Object.keys(leaves).some((t) => t !== 'monstera') ? textured(X.leafTexture({ ...pal, seed: 21, pairs: layout.leaf === 'citrus' ? 10 : 8 })) : null
   const leafM = leafTex && keep(M.leafMat(leafTex))
   for (const [type, hosts] of Object.entries(leaves)) {
-    const m = layout.kit ? mat('', 'gel') : type === 'monstera' ? keep(M.leafMat(textured(X.monsteraTexture({ ...pal, seed: 22 })))) : leafM
-    const shapes = { citrus: [[0.2, 0.75, 0.55], [0.19, 1.25, 0.4], [0.215, 0.35, 0.7]], gloss: [[0.25, 0.8, 0.5], [0.23, 1.3, 0.35], [0.27, 0.4, 0.6]], dusk: [[0.21, 0.8, 0.5], [0.19, 1.3, 0.4], [0.23, 0.4, 0.7]], blade: [[0.07, 0.9, 0.8]], monstera: [[0, 0.6], [0, 1.0]], gem: [[0.2, 0.25]], foil: [[0.17, 0.35]] }[type]
+    const m = type === 'monstera' ? keep(M.leafMat(textured(X.monsteraTexture({ ...pal, seed: 22 })))) : leafM
+    const shapes = { citrus: [[0.2, 0.75, 0.55], [0.19, 1.25, 0.4], [0.215, 0.35, 0.7]], gloss: [[0.25, 0.8, 0.5], [0.23, 1.3, 0.35], [0.27, 0.4, 0.6]], dusk: [[0.21, 0.8, 0.5], [0.19, 1.3, 0.4], [0.23, 0.4, 0.7]], blade: [[0.07, 0.9, 0.8]], monstera: [[0, 0.6], [0, 1.0]] }[type]
     for (const lowRes of [false, true]) shapes.forEach(([w, curl, fold], k) => { // 小葉用低面數
-      const mine = hosts.filter((h, i) => i % shapes.length === k && (!layout.kit && type !== 'monstera' && h.scale < 0.45) === lowRes).sort((a, b) => b.scale * (b.dim ?? 1) + b.tint * 0.25 - a.scale * (a.dim ?? 1) - a.tint * 0.25); if (!mine.length) return // 大的排前面，減葉子時從最後面減
-      const geo = layout.kit ? Y.pad({ w, curl, kind: type === 'gem' ? 1 : 0 }) : type === 'monstera' ? S.monstera({ seed: k + 1, curl }) : S.leaf({ w, curl, fold, wave: 0.016 + k * 0.007, seed: k * 3 + 1, serr: type === 'dusk' ? 0.05 : 0, low: lowRes })
-      instance([[geo, m]], mine, (h, c) => { if (layout.kit) { const p = CANDY_LEAF[type]; return c.set(p[Math.floor(h.tint * p.length) % p.length]) } const q = mix(0.72, 1.3, h.tint) * (h.dim ?? 1); c.setRGB(q * mix(0.9, 1.25, h.tint), q, q * 0.85) }, !lowRes, true)
+      const mine = hosts.filter((h, i) => i % shapes.length === k && (type !== 'monstera' && h.scale < 0.45) === lowRes).sort((a, b) => b.scale * (b.dim ?? 1) + b.tint * 0.25 - a.scale * (a.dim ?? 1) - a.tint * 0.25); if (!mine.length) return // 大的排前面，減葉子時從最後面減
+      const geo = type === 'monstera' ? S.monstera({ seed: k + 1, curl }) : S.leaf({ w, curl, fold, wave: 0.016 + k * 0.007, seed: k * 3 + 1, serr: type === 'dusk' ? 0.05 : 0, low: lowRes })
+      instance([[geo, m]], mine, (h, c) => { const q = mix(0.72, 1.3, h.tint) * (h.dim ?? 1); c.setRGB(q * mix(0.9, 1.25, h.tint), q, q * 0.85) }, !lowRes, true)
     })
   }
   // 小花、花苞、小果實

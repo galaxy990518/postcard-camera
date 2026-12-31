@@ -30,7 +30,9 @@ export function createCamera({ renderer }) {
     const collect = (build, parent, shadow) => { const bag = {}; build((k, g) => (bag[k] ??= []).push(g)); for (const k in bag) mesh(merge(bag[k]), m[k], parent, shadow); return parent }
     const shell = buildShell()
     mesh(shell.cap, m.cap).userData.skin = 'cap'
-    mesh(merge([shell.body, buildGrip(), buildBezel()]), m.body).userData.skin = 'body'
+    // Y2K 的握把位置換成透明窗，所以機身另外備一份不含握把的幾何。其他主題維持原本整塊
+    const grip = buildGrip(), bezel = buildBezel(), full = merge([shell.body, grip, bezel]), body = mesh(full, m.body)
+    Object.assign(body.userData, { skin: 'body', full, bare: merge([shell.body, bezel]) })
     collect(buildDetails, inner)
     const axis = sub(LENS.x, LENS.y, 0, inner), lens = {}
     for (const k in LENS_PARTS) lens[k] = collect(LENS_PARTS[k], sub(0, 0, 0, axis))
@@ -56,15 +58,16 @@ export function createCamera({ renderer }) {
 
   let quality = 'high', extra = null, theme = ''
   const makeExtra = () => createY2k({ env: studio.get('y2k'), inner, strap, button, dial, wheel, dot })
-  // Y2K 換一套果凍外殼和上蓋材質，加上專屬零件；換走就收掉
+  // Y2K 換一套銀漆外殼和上蓋材質，加上專屬零件；換走就收掉
   function dress(id) {
     const on = id === 'y2k'
-    parts.forEach((o) => { if (o.userData.skin === 'body') o.material = on ? m.pearlBody : m.body; else if (o.userData.skin === 'cap') o.material = on ? m.jellyCap : m.cap })
+    parts.forEach((o) => { if (o.userData.full) o.geometry = on ? o.userData.bare : o.userData.full })
+    parts.forEach((o) => { if (o.userData.skin === 'body') o.material = on ? m.silverBody : m.body; else if (o.userData.skin === 'cap') o.material = on ? m.silverCap : m.cap })
     if (on && !extra) { setDetail(LEVEL[quality].detail); extra = makeExtra(); setDetail(1) }
     if (!on && extra) { extra.dispose(); extra = null }
     halo.material.map = extra ? extra.flare : flareTex
-    light.color.set(on ? '#ffd8f6' : '#fff4e2'); m.glow.emissive.set(on ? '#ffbdf0' : '#ffffff'); m.glow.color.set(on ? '#c9b6ff' : '#8d8a86')
-    m.black.color.set(on ? '#2c0a48' : '#050508'); m.gloss.color.set(on ? '#3a1060' : '#050507')
+    light.color.set(on ? '#ffd8f6' : '#fff4e2'); m.glow.emissive.set(on ? '#ffd4ea' : '#ffffff'); m.glow.color.set(on ? '#d8cfe0' : '#8d8a86')
+    m.black.color.set(on ? '#130d18' : '#050508'); m.gloss.color.set(on ? '#1b1222' : '#050507')
   }
   const LEVEL = { high: { detail: 1, min: 0.25 }, mid: { detail: 0.68, min: 0.6 }, low: { detail: 0.42, min: 0.9 } }
   function setQuality(q) {
@@ -72,7 +75,11 @@ export function createCamera({ renderer }) {
     quality = q; setDetail(l.detail)
     const scratch = new THREE.Group(), fresh = buildModel(scratch), rope = buildStrap(m), ropes = []
     rope.group.traverse((o) => o.isMesh && ropes.push(o))
-    const swap = (to, from) => to.forEach((o, i) => { o.geometry.dispose(); o.geometry = from[i].geometry })
+    const swap = (to, from) => to.forEach((o, i) => {
+      o.geometry.dispose()
+      if (o.userData.full) { o.userData.full.dispose(); o.userData.bare.dispose(); Object.assign(o.userData, { full: from[i].userData.full, bare: from[i].userData.bare }); o.geometry = theme === 'y2k' ? o.userData.bare : o.userData.full }
+      else o.geometry = from[i].geometry
+    })
     swap(parts, fresh.parts); swap(strapMeshes, ropes); glass.rebuild()
     if (extra) { extra.dispose(); extra = null; extra = makeExtra(); halo.material.map = extra.flare }
     setDetail(1); shadows(l.min); fanOn.value = q === 'low' ? 0 : 1
@@ -143,7 +150,7 @@ export function createCamera({ renderer }) {
       const front = inner.matrixWorld.elements[10] > 0.35 * group.getWorldScale(tmp).z
       wheel.visible = dot.visible = screenMesh.visible = !front; view.hide(front)
     },
-    dispose() { extra?.dispose(); view.dispose(); printer.dispose(); [...parts, ...strapMeshes].forEach((o) => o.geometry.dispose()); glass.dispose(); iris.dispose(); strap.dispose(); play.dispose(); idle.t.dispose(); flareTex.dispose(); halo.material.dispose(); light.dispose(); mats.dispose(); studio.dispose() },
+    dispose() { extra?.dispose(); view.dispose(); printer.dispose(); [...parts, ...strapMeshes].forEach((o) => { o.geometry.dispose(); o.userData.full?.dispose(); o.userData.bare?.dispose() }); glass.dispose(); iris.dispose(); strap.dispose(); play.dispose(); idle.t.dispose(); flareTex.dispose(); halo.material.dispose(); light.dispose(); mats.dispose(); studio.dispose() },
   }
   return api
 }

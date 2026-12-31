@@ -39,6 +39,7 @@ export function createHello(renderer) {
     // y2k 用充氣鉻字，其他三套用白字
     set(id, instant) { bubbly = id === 'y2k'; if (instant) { seen = bubbly ? 0 : 1; show.value = bubbly ? 1 : 0 } },
     fade(k) { goal = k },
+    soften(on) { balloon.uniforms.uSoft.value = on ? 1 : 0 },
     // 兩種字都先畫一次，換主題時才不用等編譯
     rehearse(draw) { const was = [mesh.visible, balloon.mesh.visible]; balloon.ready(); mesh.visible = balloon.mesh.visible = true; draw(); [mesh.visible, balloon.mesh.visible] = was },
     // unit：在字的深度，畫面高度等於幾單位
