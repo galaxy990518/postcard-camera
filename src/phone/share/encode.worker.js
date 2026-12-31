@@ -31,15 +31,53 @@ async function png(rgba,w,h) {
     chunk('IDAT',compressed),chunk('IEND',new Uint8Array())],{type:'image/png'})
 }
 
+// 背景、框線和字都不會動。只保存每列相對首幀有變化的區段，
+// 取色與 LZW 兩個階段各自重播到同一張緩衝區，避免保留 36 張 RGBA。
 const frames=[]
+let base,scratch
+function keep(frame,w,h){
+  if(!base){
+    base=new Uint32Array(frame.buffer)
+    frames.push(()=>frame)
+    return
+  }
+  scratch??=new Uint32Array(base.length)
+  const pixels=new Uint32Array(frame.buffer)
+  const spans=new Uint16Array(2*h)
+  let n=0
+  for(let y=0;y<h;y++){
+    const row=y*w
+    let l=0,r=w
+    while(l<r && pixels[row+l]===base[row+l])l++
+    while(r>l && pixels[row+r-1]===base[row+r-1])r--
+    spans[y*2]=l
+    spans[y*2+1]=r-l
+    if(l<r)scratch.set(pixels.subarray(row+l,row+r),n)
+    n+=r-l
+  }
+  frames.push(reader(scratch.slice(0,n),spans,w))
+}
+// 閉包只持有差分資料，讓收到的整張 ArrayBuffer 在訊息處理後就能釋放。
+function reader(patch,spans,w){
+  return ()=>{
+    scratch.set(base)
+    let at=0
+    for(let y=0;y<spans.length/2;y++){
+      const len=spans[y*2+1]
+      if(len)scratch.set(patch.subarray(at,at+len),y*w+spans[y*2])
+      at+=len
+    }
+    return new Uint8Array(scratch.buffer)
+  }
+}
+self.onmessageerror=()=>self.postMessage({error:'無法讀取影格資料'})
 self.onmessage=async ({data})=>{
-  if(data.frame){ frames.push(data.frame);return }
   const {w,h,seconds,transparent}=data
   try {
+    if(data.frame){keep(data.frame,w,h);return}
     if(seconds) {
       const bytes=encodeGif(frames,w,h,seconds,transparent,progress=>self.postMessage({progress}))
       self.postMessage({result:new Blob([bytes],{type:'image/gif'})})
-    } else self.postMessage({result:await png(frames[0],w,h)})
+    } else self.postMessage({result:await png(frames[0](),w,h)})
   } catch(e){ self.postMessage({error:e.message}) }
-  finally { frames.length=0 }
 }

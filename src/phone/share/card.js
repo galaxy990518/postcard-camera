@@ -195,11 +195,15 @@ export function card(w,h,background,caption) {
   out.resetTransform()
   return {
     transparent,
-    render(source) {
-      if(transparent)out.clearRect(0,0,w,h)
+    compose(source,white=false) {
+      if(transparent && white){out.fillStyle='#fff';out.fillRect(0,0,w,h)}
+      else if(transparent)out.clearRect(0,0,w,h)
       else out.drawImage(base.canvas,0,0)
       out.drawImage(source,0,0,w,h)
       out.drawImage(front.canvas,0,0)
+      return out.canvas
+    },
+    pixels() {
       return out.getImageData(0,0,w,h).data
     },
     dispose(){for(const g of [base,front,out])g.canvas.width=g.canvas.height=0},

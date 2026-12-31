@@ -3,7 +3,7 @@ function palette(frames,count) {
   const freq=new Uint32Array(32768), r=new Uint32Array(32768), g=r.slice(), b=r.slice()
   const bins=[]
   for(let f=0;f<frames.length;f++) {
-    const a=frames[f]
+    const a=frames[f]()
     for(let i=(f%7)*4;i<a.length;i+=28) {
       if(a[i+3]<128)continue
       const k=(a[i]>>3)*1024+(a[i+1]>>3)*32+(a[i+2]>>3)
@@ -126,7 +126,7 @@ export function encodeGif(frames,w,h,seconds,transparent,progress) {
     u8(33);u8(255);u8(11);chars('NETSCAPE2.0');u8(3);u8(1);u16(0);u8(0)
     const delay=i=>Math.round(seconds*100*i/frames.length)
     for(let f=0;f<frames.length;f++) {
-      const indexedFrame=indexed(frames[f],w,h,pal,noise,block)
+      const indexedFrame=indexed(frames[f](),w,h,pal,noise,block)
       const delta=indexedFrame.slice()
       let l=w,r=-1,t=h,b=-1
       for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++) {

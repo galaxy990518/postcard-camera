@@ -27,7 +27,7 @@ body.live main{max-width:960px;width:100%;min-height:100vh}
 .live header{height:auto;padding:20px 0;flex-wrap:wrap}
 .live header span{display:none}
 #preview{text-align:center}
-#preview canvas,#preview img{max-width:100%;max-height:62vh}
+#preview canvas,#preview img,#preview video{max-width:100%;max-height:62vh}
 #controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:12px}
 button,select,input{padding:8px;border-radius:10px;border:0;font:inherit;max-width:100%}
 button{background:#8df9ff;cursor:pointer}
@@ -44,7 +44,7 @@ import {createPhone} from '/src/phone/engine.js'
 import {createPhoneUI} from '/src/phone/ui.js'
 import {createCharm} from '/src/phone/engine/charm.js'
 import {charms,chains} from '/src/phone/charms/index.js'
-import {backgrounds,makeImage,makeGif} from '/src/phone/share/index.js'
+import {backgrounds,makeImage,makeGif,makeVideo,canVideo} from '/src/phone/share/index.js'
 const q=new URLSearchParams(location.search),sheet=q.get('sheet')
 const $=sel=>document.querySelector(sel), report={ms:[],images:[]}
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
@@ -84,7 +84,7 @@ function draw(t,w,h){
   const a=t*2*Math.PI,k=(1-Math.cos(a))*.5, side=id==='b'?1:-1
   phone.setOpenness(k)
   phone.group.rotation.set(.075-.09*k,side*(.43-.23*k)+.12*Math.sin(a),-.135+.092*k,'ZXY')
-  phone.update(1/15,t*2.4)
+  phone.update(w===720?1/30:1/15,t*2.4)
   view.aspect=w/h
   view.position.set(0,h>w?-.06:-.27,(h>w?11.5:12.35)*(id==='b'?.94:1))
   view.updateProjectionMatrix()
@@ -186,24 +186,36 @@ function live(){
   const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;controls.append(b)}
   button('開合',()=>{t=t<.3?.5:0;show()})
   let job,lastURL
-  async function save(gif){
+  async function save(kind){
     if(job)return
     job=new AbortController()
     try {
-      const blob=await (gif?makeGif:makeImage)(gif?draw:(_,w,h)=>draw(t,w,h),{background:bg.value,size:size.value,caption:input.value,signal:job.signal,onProgress:v=>status.textContent=Math.round(v*100)+'%'})
-      const a=document.createElement('a'),img=new Image()
+      const make={png:makeImage,gif:makeGif,mp4:makeVideo}[kind]
+      const live=document.createElement('canvas')
+      const blob=await make(kind==='png'?(_,w,h)=>draw(t,w,h):draw,{
+        background:bg.value,size:size.value,caption:input.value,signal:job.signal,
+        onProgress:v=>status.textContent=Math.round(v*100)+'%',
+        onFrame(c,i){
+          if(!i){live.width=300;live.height=Math.round(300*c.height/c.width);preview.replaceChildren(live)}
+          live.getContext('2d').clearRect(0,0,live.width,live.height)
+          live.getContext('2d').drawImage(c,0,0,live.width,live.height)
+        },
+      })
+      const a=document.createElement('a'),img=kind==='mp4'?document.createElement('video'):new Image()
+      if(kind==='mp4')Object.assign(img,{autoplay:true,loop:true,playsInline:true,muted:true,controls:true})
       if(lastURL)URL.revokeObjectURL(lastURL)
       img.src=a.href=lastURL=URL.createObjectURL(blob)
-      a.download='手機.'+(gif?'gif':'png');a.textContent='下載 '+a.download
+      a.download='手機.'+kind;a.textContent='下載 '+a.download
       a.style.color='white'
       preview.replaceChildren(img);status.replaceChildren(a)
     } catch(e){status.textContent=e.name==='AbortError'?'已取消':e.message}
     finally{job=null}
   }
-  button('PNG',()=>save(false));button('GIF',()=>save(true));button('取消',()=>job?.abort())
+  for(const kind of ['png','mp4','gif'])button(kind.toUpperCase(),()=>save(kind))
+  button('取消',()=>job?.abort())
   show()
 }
-Object.assign(window,{draw,makeImage,makeGif,phone,renderer,change,photo,model,__info:()=>report})
+Object.assign(window,{draw,makeImage,makeGif,makeVideo,canVideo,phone,renderer,change,photo,model,__info:()=>report})
 if(sheet==='charms')await catalog()
 else if(sheet==='share')await collection()
 else live()

@@ -1,14 +1,14 @@
 // 把手機存成一張卡或一段開合動畫，由「總管」分頁維護。全部在瀏覽器裡做，不會上傳
 import * as THREE from 'three'
-import { backgrounds, makeImage, makeGif } from './phone/share/index.js'
+import { backgrounds, makeImage, makeGif, makeVideo, canVideo } from './phone/share/index.js'
 
 export const CSS = `
 .px{box-sizing:border-box;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:calc(14px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));background:#e9e2f6;color:#1d1640;font:600 15px/1.2 'LXGW WenKai TC','PingFang TC','Microsoft JhengHei',sans-serif;overflow:auto}
 .px[open]{display:grid;grid-template:auto minmax(200px,1fr) auto/minmax(0,1fr);overflow-x:hidden;gap:12px;justify-items:center}.px>*{width:min(560px,100%)}
 .px header{display:flex;align-items:center;justify-content:space-between}.px h2{margin:0;font-size:20px}
 .px button,.px input{font:inherit;color:inherit}.px button{border:0;border-radius:99px;background:#fff;min-height:44px;padding:0 1.1em;cursor:pointer;white-space:nowrap;flex:none}.px button[aria-pressed=true]{background:#1d1640;color:#fff}.px button:disabled{opacity:.45;cursor:default}.px :focus-visible{outline:3px solid #d3146f;outline-offset:2px}
-.px-view{position:relative;min-height:0;display:grid;place-items:center}.px-view img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 24px rgb(30 20 70/.28));transition:opacity .2s}.px-view[aria-busy=true] img{opacity:.35}
-.px-view p{position:relative;margin:0;background:#1d1640;color:#fff;border-radius:99px;padding:.8em 1.3em}.px-view p:empty{display:none}
+.px-view{position:relative;min-height:0;display:grid;place-items:center}.px-view img,.px-view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 24px rgb(30 20 70/.28));transition:opacity .2s}.px-view[aria-busy=true] img{opacity:.35}
+.px-view canvas{opacity:1!important}.px-view p{position:relative;margin:0;background:#1d1640;color:#fff;border-radius:99px;padding:.8em 1.3em}.px-view p:empty{display:none}
 .px-form{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}.px .px-save{flex:1}.px .px-save:has(+.px-go:not([hidden])){flex:none}.px [hidden]{display:none}.px-row{display:flex;gap:8px;align-items:center}.px-bgs{overflow-x:auto;scrollbar-width:none;padding:6px 5px;margin:-6px 0;gap:11px}.px .px-bg{width:38px;min-height:38px;padding:0;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 2px 6px rgb(30 20 70/.25)}.px .px-bg[aria-pressed=true]{background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 0 0 3px #e9e2f6,0 0 0 6px #1d1640}.px .px-bg[data-id=transparent]{background:repeating-conic-gradient(#bbb 0 25%,#fff 0 50%) 0 0/14px 14px}
 .px input{box-sizing:border-box;flex:1;min-width:0;min-height:44px;border:2px solid #b9acd6;border-radius:99px;background:#fff;padding:0 1.1em;font-size:16px}.px .px-go{flex:1;background:#d3146f;color:#fff}
 @media(max-width:480px){.px{font-size:14px}.px button{padding:0 .95em}}
@@ -18,13 +18,23 @@ export function createSharing({ renderer, scene, rig, phone, before, after }) {
   const el = document.createElement('dialog'); el.className = 'px'; el.setAttribute('aria-label', '存成圖片或動畫')
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style)
   const seg = (key, list) => list.map(([v, t]) => `<button type="button" data-${key}="${v}">${t}</button>`).join('')
-  el.innerHTML = `<header><h2>傳給朋友</h2><button type="button" class="px-close">回去</button></header><div class="px-view" aria-live="polite"><img alt="做好的卡片"><p></p></div>
+  el.innerHTML = `<header><h2>傳給朋友</h2><button type="button" class="px-close">回去</button></header><div class="px-view" aria-live="polite"><img alt="做好的卡片"><canvas role="img" aria-label="開合動畫預覽" hidden></canvas><p></p></div>
 <div class="px-form"><div class="px-row">${seg('kind', [['open', '打開'], ['shut', '闔上'], ['gif', '開合動畫']])}</div><div class="px-row">${seg('size', [['story', '限動'], ['square', '方形']])}<input type="text" maxlength="16" placeholder="寫一句話" aria-label="寫一句話，最多 16 個字" autocomplete="off" enterkeyhint="done"></div><div class="px-row px-bgs">${backgrounds.map((b) => `<button type="button" class="px-bg" data-bg="${b.id}" data-id="${b.id}" aria-label="${b.name}" title="${b.name}" style="--a:${b.color};--b:${b.accent}"></button>`).join('')}</div><div class="px-row"><button type="button" class="px-save">存下來</button><button type="button" class="px-go">傳給朋友</button></div></div>`
   document.body.append(el)
   const img = el.querySelector('img'), note = el.querySelector('.px-view p'), view = el.querySelector('.px-view'), go = el.querySelector('.px-go'), save = el.querySelector('.px-save'), text = el.querySelector('input')
   const want = { kind: 'open', size: 'story', bg: 'c' }, eye = new THREE.PerspectiveCamera(28, 1, 0.1, 100), out = document.createElement('canvas'), pen = out.getContext('2d', { willReadFrequently: true })
   let job = null, running = Promise.resolve(), file = null, url = '', timer = 0, raw = [null, null]
 
+  // 動畫預覽自己一格一格播：手機開了減少動態、省電時，GIF 和影片都可能停住
+  const film = el.querySelector('canvas'), stage = film.getContext('2d'); let reel = [], ticking = 0
+  function stopFilm() { cancelAnimationFrame(ticking); ticking = 0; for (const c of reel) c.width = c.height = 0; reel = []; film.hidden = true; img.hidden = false }
+  function keepFrame(source, i, count) {
+    const c = document.createElement('canvas'); c.width = 300; c.height = Math.round(300 * source.height / source.width); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height); reel[i] = c
+    if (i) return
+    film.width = c.width; film.height = c.height; film.hidden = false; img.hidden = true; const t0 = performance.now()
+    const tick = (now) => { const f = reel[Math.floor(((now - t0) / 2400 % 1) * count)]; if (f) { stage.clearRect(0, 0, film.width, film.height); stage.drawImage(f, 0, 0) } ticking = requestAnimationFrame(tick) }
+    cancelAnimationFrame(ticking); ticking = requestAnimationFrame(tick)
+  }
   // 透明殼和亮光直接去背會有黑邊：同一個畫面在黑底、白底各畫一次，算出真正的透明度
   function shoot(w, h) {
     if (renderer.getPixelRatio() !== 1) renderer.setPixelRatio(1)
@@ -56,19 +66,23 @@ export function createSharing({ renderer, scene, rig, phone, before, after }) {
       pose(animated ? t : at, w, h, 1 / 15); return shoot(w, h)
     }
     const o = { size, background: bg, caption: text.value.trim(), signal, onProgress: (p) => { if (animated && !signal.aborted) note.textContent = `做動畫 ${Math.round(p * 100)}%` } }
-    return animated ? makeGif(draw, o) : makeImage(draw, o)
+    if (!animated) return makeImage(draw, o)
+    o.onFrame = (c, i, count) => { if (!signal.aborted) keepFrame(c, i, count) }
+    // 影片傳到 LINE、IG 才會動；這支手機做不了，或背景要透明，就做 GIF
+    if (bg !== 'transparent' && await canVideo().catch(() => false)) { try { return await makeVideo(draw, o) } catch (e) { if (signal.aborted) throw e; console.warn('影片做不了，改做 GIF', e); settled = false } }
+    return makeGif(draw, o)
   }
   function drop() { file = null; go.disabled = save.disabled = true; if (url) { const old = url; url = ''; setTimeout(() => URL.revokeObjectURL(old), 1000) } }
   // 一改選項就重做一張：分享鈕按下去時檔案已經好了，瀏覽器才准跳出分享選單
   function remake(wait = 0) {
-    job?.abort(); const mine = job = new AbortController(); clearTimeout(timer); drop(); view.setAttribute('aria-busy', 'true')
+    job?.abort(); const mine = job = new AbortController(); clearTimeout(timer); drop(); stopFilm(); view.setAttribute('aria-busy', 'true')
     el.querySelectorAll('[data-kind],[data-size],[data-bg]').forEach((b) => { const k = Object.keys(want).find((x) => b.dataset[x]); b.setAttribute('aria-pressed', want[k] === b.dataset[k]) })
     timer = setTimeout(() => { running = running.then(async () => {
       if (mine.signal.aborted) return
       note.textContent = want.kind === 'gif' ? '做動畫 0%' : ''
       try {
         const blob = await make(mine.signal); if (mine.signal.aborted) return
-        file = new File([blob], `我的手機.${want.kind === 'gif' ? 'gif' : 'png'}`, { type: blob.type }); url = URL.createObjectURL(blob); img.src = url; await img.decode().catch(() => {}); if (mine.signal.aborted) return
+        file = new File([blob], `我的手機.${{ 'video/mp4': 'mp4', 'image/gif': 'gif' }[blob.type] ?? 'png'}`, { type: blob.type }); url = URL.createObjectURL(blob); if (want.kind !== 'gif') { img.src = url; await img.decode().catch(() => {}) } if (mine.signal.aborted) return
         note.textContent = ''; view.setAttribute('aria-busy', 'false'); go.disabled = save.disabled = false; go.hidden = !navigator.canShare?.({ files: [file] })
       } catch (e) { if (!mine.signal.aborted) { console.warn('卡片沒做成功', e); note.textContent = '沒做成功，換個選項再試一次' } }
     }) }, wait)
@@ -84,6 +98,6 @@ export function createSharing({ renderer, scene, rig, phone, before, after }) {
     hide() { if (el.open) el.close() },
   }
   let opened = false, closing = false
-  el.addEventListener('close', async () => { closing = true; job?.abort(); clearTimeout(timer); await running; drop(); raw = [null, null]; out.width = out.height = 1; phone.setOpenness(opened ? 1 : 0); closing = false; after() })
+  el.addEventListener('close', async () => { closing = true; job?.abort(); clearTimeout(timer); await running; drop(); stopFilm(); raw = [null, null]; out.width = out.height = 1; phone.setOpenness(opened ? 1 : 0); closing = false; after() })
   return api
 }
