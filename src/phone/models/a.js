@@ -294,6 +294,12 @@ export function createModel({ renderer, quality = 'high' }) {
   }
 
   return {
+    finish: {
+      body: [M.silver, M.rim, M.satin, M.plate], edge: [M.gun, M.groove],
+      accent: [M.ice, M.tip, M.glow, M.led, M.sheen], circuit: [M.board],
+      ink: [M.print, M.brand, M.lidInk, M.hingeInk, M.baseInk], label: [M.label],
+      pad: M.silver, chrome: M.chrome, arrow: M.black,
+    },
     group, lights, backdrop: back, pose, keys, lid, surface,
     screens: { main: { mesh: main, material: M.main }, outer: { mesh: outer, material: M.outer } },
     antenna: { object: antenna, travel: 0.42 },

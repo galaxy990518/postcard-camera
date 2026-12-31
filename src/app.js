@@ -113,7 +113,7 @@ export function start(opts = {}) {
       await toggle.veil(true)
       if (id === 'phone' && !phone) {
         const { createPhoneStage } = await import('./phone-stage.js')
-        phone = await createPhoneStage({ renderer, quality: level, photos: (n) => flow.photos(n), now: frozen === null ? undefined : new Date(2026, 11, 31, 10, 28), onBusy: (on) => { decorating = on }, onLeave: () => showStage('camera') }); window.__phone = phone
+        phone = await createPhoneStage({ renderer, quality: level, photos: (n) => flow.photos(n), now: frozen === null ? undefined : new Date(2026, 11, 31, 10, 28), onBusy: (on) => { decorating = on }, onLeave: () => showStage('camera'), onFit: () => { if (phoneGovernor) { sharpen(phoneGovernor.level); phoneGovernor.rest(2) } } }); window.__phone = phone
       }
       if (id === 'phone') { phone.show(); phone.update(0); if (phoneGovernor) sharpen(phoneGovernor.level); else phoneGovernor = createGovernor(sharpen, level); await renderer.compileAsync(phone.scene, phone.eye).catch(() => {}); phone.render() } else { phone.hide(); back() }
       stage = id
@@ -176,7 +176,7 @@ export function start(opts = {}) {
     let warmed = false
     renderer.setAnimationLoop((ms) => {
       const gap = last ? ms - last : 16; last = ms; if (flow.covered) return // 相簿蓋住整面，不用畫
-      step(Math.min(0.05, gap / 1000)); draw(); (stage === 'phone' ? phoneGovernor : governor).frame(gap); window.__ready = true
+      step(Math.min(0.05, gap / 1000)); draw(); if (stage !== 'phone') governor.frame(gap); else if (!phone.capturing) phoneGovernor.frame(gap); window.__ready = true
       if (!warmed && time > 3.5 && stage === 'camera' && !switching) { warmed = true; world.warm?.() }
     })
   }

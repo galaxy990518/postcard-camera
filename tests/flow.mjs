@@ -95,11 +95,19 @@ async function phone(name) {
     // 拖照片進來要變桌布，不能跑去相機的取景
     await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 50; const b = await new Promise((ok) => c.toBlob(ok)), d = new DataTransfer(); d.items.add(new File([b], 'x.png', { type: 'image/png' })); dispatchEvent(new DragEvent('drop', { dataTransfer: d, cancelable: true })) }); await page.waitForTimeout(500); await step(0.2)
     assert.equal(await page.evaluate(() => window.__flow.mode), 'home', '手機頁拖照片不能進相機流程')
-    await page.getByRole('button', { name: '裝飾', exact: true }).click(); await step(1); await page.getByRole('button', { name: '幫我排' }).click(); const n = (await kept()).c?.length; assert.ok(n > 10, `一鍵排要貼上裝飾：${n}`)
+    await page.getByRole('button', { name: '裝飾', exact: true }).click(); await step(1); await page.getByRole('tab', { name: '水鑽' }).click(); await step(1); await page.getByRole('button', { name: '幫我排' }).click(); const n = (await kept()).c?.length; assert.ok(n > 10, `一鍵排要貼上裝飾：${n}`)
     await page.getByRole('button', { name: '全部拿掉' }).click(); assert.equal((await kept()).c.length, 0); await page.getByRole('button', { name: '復原' }).click(); assert.equal((await kept()).c.length, n, '復原要拿得回來')
-    await page.getByRole('button', { name: '完成' }).click(); await step(0.2); await page.getByRole('button', { name: '相機', exact: true }).click(); await page.waitForFunction("document.documentElement.dataset.stage === 'camera' && !document.querySelector('.sw.busy')"); await step(0.1)
+    await page.getByRole('tab', { name: '配色' }).click(); await page.locator('.pl-set').nth(3).click(); await page.getByRole('button', { name: '大鍵' }).click(); await page.getByRole('button', { name: '星星', exact: true }).click(); await step(1)
+    const worn = await page.evaluate(() => window.__phone.phone.look); assert.equal(worn.nav, 'star'); assert.ok(worn.body, '要換到整套配色')
+    await page.getByRole('tab', { name: '鑰匙圈' }).click(); await page.getByRole('button', { name: '絨朵' }).click(); assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('postcard-phone-look')).c.charm.pendant), 'fluff')
+    // 存成圖片和動畫：檔案要真的打得開，做到一半離開也要恢復
+    await page.locator('.pd-share').click(); const made = () => page.waitForFunction("document.querySelector('.px-view').getAttribute('aria-busy') === 'false'"), size = () => page.evaluate(async () => { const f = window.__phone.share.file, b = await createImageBitmap(f); return [f.type, b.width, b.height] })
+    await made(); assert.deepEqual(await size(), ['image/png', 1080, 1920]); await page.getByRole('button', { name: '方形' }).click(); await page.getByRole('button', { name: '開合動畫' }).click(); await page.waitForTimeout(50); await made(); assert.deepEqual(await size(), ['image/gif', 480, 480])
+    await page.getByRole('button', { name: '限動' }).click(); await page.getByRole('button', { name: '回去' }).click(); await page.waitForFunction('!window.__phone.capturing'); await step(0.2); log(`${name}：配色、鑰匙圈、存檔正常`)
+    await page.getByRole('button', { name: '相機', exact: true }).click(); await page.waitForFunction("document.documentElement.dataset.stage === 'camera' && !document.querySelector('.sw.busy')"); await step(0.1)
     const [was, is] = await page.evaluate(() => [window.__tone().camera, window.__tone().now]); assert.equal(is, was, '切回相機色調要還原'); assert.notEqual(tone.now, was)
     await open(); assert.equal(await page.evaluate(() => { let n = 0; window.__phone.phone.model.lid.getObjectByName('phone-deco')?.traverse((m) => { if (m.name === 'shadow') n = m.count }); return n }), n, '重開網頁要記得裝飾')
+    assert.equal(await page.evaluate(() => window.__phone.phone.look.nav), 'star', '重開網頁要記得配色')
     assert.deepEqual(errors, [], '不能有網頁錯誤'); log(`${name}：通過`)
   } catch (e) { failed++; console.error(`${name}：失敗\n`, e.message, errors); await page.screenshot({ path: `輸出/測試失敗_${name}.png`, timeout: 60000 }).catch(() => {}) } finally { await page.close() }
 }

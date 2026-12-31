@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 import { gel } from '../../y2k/materials.js'
+import { charms, chains } from '../charms/index.js'
+import { jewel, release } from '../charms/jewels.js'
+import { strand } from '../charms/chain.js'
+export { charms, chains, thumb } from '../charms/index.js'
 
 const V = THREE.Vector3, UP = new V(0, 1, 0)
 const STEP = 1 / 120, PITCH = 0.08, EYE = 0.18
@@ -57,12 +61,49 @@ export function createCharm(model, id, quality) {
   const chain = new THREE.InstancedMesh(link, silver, n)
   chain.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   chain.frustumCulled = false
-  const chip = pendant(design, quality, envMap, silver)
+  const original = pendant(design, quality, envMap, silver)
+  original.name = 'pendant'
+  let chip = original, custom = null, current = {}, reachEnd = EYE + 0.1
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.063, 0.012, radial, tubular * 2), silver)
   ring.position.y = EYE + 0.047
   ring.rotation.y = Math.PI / 2
   chip.add(ring)
   group.add(chain, chip)
+
+  function setDesign(spec) {
+    const entry=charms.find(c=>c.id===spec?.pendant)
+    const style=chains.find(c=>c.id===spec?.chain)?.id ?? 'silver'
+    const color=/^#[a-f0-9]{6}$/i.test(spec?.color) ? spec.color : entry?.colors[0] ?? design.color
+    const photo=entry?.id.startsWith('photo-') ? spec.photo : null
+    if(entry?.id!==current.id || color!==current.color || photo!==current.photo) {
+      const next=entry ? jewel(entry.id,color,photo,quality,silver) : original
+      if(next!==chip) {
+        next.name='pendant'
+        next.position.copy(chip.position)
+        next.quaternion.copy(chip.quaternion)
+        if(chip===original)original.removeFromParent()
+        else release(chip,silver)
+        chip=next
+        group.add(chip)
+      }
+      const length=entry ? .34 : EYE + .1
+      // 原廠壓克力片與公仔的扣環高度不同，切換當幀就把末端對正，不施加額外速度。
+      if(length!==reachEnd) {
+        delta.subVectors(p[end],p[n]).normalize().multiplyScalar(length-reachEnd)
+        p[end].add(delta)
+        prev[end].add(delta)
+        reachEnd=length
+      }
+    } else if(photo)chip.traverse(o=>{ if(o.material?.map)o.material.map.needsUpdate=true })
+    if(style!==current.style || color!==current.color) {
+      if(custom)release(custom.root,silver)
+      custom=style==='silver' ? null : strand(style,color,n,silver)
+      chain.visible=!custom
+      if(custom)group.add(custom.root)
+    }
+    current={id:entry?.id,style,color,photo}
+    update(0,true)
+  }
 
   // 在掛環座標系算，縮放時鍊長跟著變。重力固定朝世界下方，掛環移動時鍊子稍微落後。
   const p = [new V()]
@@ -88,7 +129,7 @@ export function createCharm(model, id, quality) {
     for (let pass = 0; pass < 12; pass++) {
       for (let i = end; i > 0; i--) {
         delta.subVectors(p[i], p[i - 1])
-        const d = delta.length() || 1e-6, len = i === end ? EYE + 0.1 : PITCH
+        const d = delta.length() || 1e-6, len = i === end ? reachEnd : PITCH
         delta.multiplyScalar((d - len) / d)
         const share = i === 1 ? 0 : i === end ? 0.7 : 0.5
         p[i].addScaledVector(delta, share - 1)
@@ -122,7 +163,7 @@ export function createCharm(model, id, quality) {
     last.copy(anchor)
     prior.copy(rotation)
     if (held) {
-      const reach = held <= n ? held * PITCH : n * PITCH + EYE + 0.1
+      const reach = held <= n ? held * PITCH : n * PITCH + reachEnd
       target.copy(hand).add(offset).applyMatrix4(inv).clampLength(0, reach)
       target.x = side * Math.max(0, side * target.x)
     }
@@ -131,9 +172,12 @@ export function createCharm(model, id, quality) {
     for (let i = 0; i < n; i++) {
       delta.subVectors(p[i], p[i + 1])
       one.y = delta.length() / PITCH
-      axis.setFromUnitVectors(UP, delta.normalize()).multiply(twist.setFromAxisAngle(UP, i % 2 ? -0.86 : 0.71))
+      const angle=custom ? .24*Math.sin(i*.6) : i % 2 ? -0.86 : 0.71
+      axis.setFromUnitVectors(UP, delta.normalize()).multiply(twist.setFromAxisAngle(UP, angle))
       local.lerpVectors(p[i], p[i + 1], 0.5)
-      chain.setMatrixAt(i, matrix.compose(local, axis, one))
+      matrix.compose(local, axis, one)
+      if(custom)custom.place(i,matrix)
+      else chain.setMatrixAt(i,matrix)
     }
     chain.instanceMatrix.needsUpdate = true
     chip.position.copy(p[end])
@@ -142,7 +186,7 @@ export function createCharm(model, id, quality) {
   }
 
   return {
-    update,
+    update, setDesign,
     kick(amount) {
       for (let i = 1; i <= end; i++) {
         prev[i].x -= side * Math.abs(amount) * i / end
@@ -170,9 +214,9 @@ export function createCharm(model, id, quality) {
     pull(ray) { if (held) ray.intersectPlane(plane, hand) },
     release() { held = 0 },
     dispose() {
-      group.removeFromParent()
-      chain.dispose()
-      group.traverse(o => { o.geometry?.dispose(); if (o.material !== silver) o.material?.dispose() })
+      if(chip!==original)release(original,silver)
+      release(group,silver)
+      current={}
       silver.dispose()
     },
   }

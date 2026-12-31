@@ -4,6 +4,8 @@ import { createWarmup, idle } from './engine/warmup.js'
 import { createControls, createHinge } from './engine/controls.js'
 import { createTargets } from './engine/targets.js'
 import { createEffects } from './engine/effects.js'
+import { createLook, dress } from './engine/look.js'
+import { palettes } from './engine/palettes.js'
 
 const MODELS = ['a', 'b', 'c'], LEVELS = ['high', 'mid', 'low']
 const EXIT = 0.21, ENTER = 0.32
@@ -15,6 +17,8 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
   const group = new THREE.Group(), lights = new THREE.Group(), backdrop = new THREE.Group()
   const hinge = createHinge(), cache = new Map()
   const effects = createEffects(group, renderer)
+  const look = createLook()
+  let charmSpec = null, charmVersion = 0
   const warmup = renderer?.compileAsync && !box ? createWarmup(renderer, toneFor, () => previous ?? current) : null
   let epoch = 0, preloaded = false
   const textures = { main: null, outer: null }
@@ -59,6 +63,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     epoch++
     for (const unit of cache.values()) {
       detach(unit)
+      unit.finish.dispose()
       unit.controls.dispose()
       unit.charm.dispose()
       const { model, maps } = unit
@@ -73,6 +78,12 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
 
   function show(unit) {
     effects.reset()
+    unit.finish.nav(look.value.nav)
+    unit.finish.update()
+    if (unit.charmVersion !== charmVersion) {
+      unit.charm.setDesign(charmSpec)
+      unit.charmVersion = charmVersion
+    }
     group.add(unit.root)
     lights.add(unit.model.lights)
     backdrop.add(unit.model.backdrop)
@@ -80,15 +91,16 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
   }
 
   function build(id, createModel, extension = { value: 0, goal: 0, speed: 0 }) {
-    const model = createModel({ renderer, quality, id })
+    const model = createModel({ renderer, quality, id, materialOwner: look })
     const root = new THREE.Group(), motion = new THREE.Group()
     root.add(motion)
     motion.add(model.group)
     const controls = createControls(model, extension, id)
+    const finish = dress(model, controls, look, id)
     const targets = createTargets(model)
     const charm = createCharm(model, id, quality)
     const maps = { main: model.screens.main.material.map, outer: model.screens.outer.material.map }
-    const unit = { id, model, root, motion, createModel, controls, targets, charm, maps, extension }
+    const unit = { id, model, root, motion, createModel, controls, targets, charm, maps, extension, finish, charmVersion: 0 }
     cache.set(id, unit)
     for (const slot in textures) if (textures[slot]) paint(slot, textures[slot].texture, unit)
     model.pose(hinge.openness)
@@ -238,6 +250,22 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     get antennaExtension() { return THREE.MathUtils.clamp(current?.extension.value ?? 0, 0, 1) },
     get openness() { return hinge.openness },
     get opening() { return hinge.opening },
+    get look() { return look.value },
+    get palettes() { return palettes[api.modelId] },
+    setLook(patch) {
+      if (disposed) return
+      const nav = look.set(patch)
+      current?.finish.nav(nav)
+    },
+    setCharm(spec) {
+      if (disposed) return
+      charmSpec = spec
+      charmVersion++
+      if (current) {
+        current.charm.setDesign(spec)
+        current.charmVersion = charmVersion
+      }
+    },
     burst(kind, { power = 1 } = {}) { effects.burst(current, hinge.openness, kind, power) },
     ring(yes) { effects.ring(yes) },
     shake(power = 1) { effects.shake(current, hinge.openness, power) },
@@ -301,6 +329,8 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
       if (elapsed !== Infinity) transition(dt)
       const snappedOpen = hinge.update(Math.min(dt, 1), current?.charm)
       if (!current) return
+      look.update(dt)
+      current.finish.update()
       current.model.pose(hinge.openness)
       current.controls.update(Math.min(dt, 0.1))
       current.model.update?.(dt, time)
@@ -310,6 +340,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     dispose() {
       if (disposed) return
       disposed = true
+      charmSpec = null
       clearModels()
       effects.dispose()
       warmup?.dispose()

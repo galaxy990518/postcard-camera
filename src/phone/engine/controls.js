@@ -16,7 +16,8 @@ export function createControls(model, extension, id) {
   let pressed = null, pull = null
   const origin = antenna.object.position.clone(), axis = new THREE.Vector3(), point = new THREE.Vector3()
   const plane = new THREE.Plane()
-  const dispose = createKeyLight(id, switches)
+  const tint = new THREE.Color({ a: '#009cff', b: '#ff9619', c: '#ff329d' }[id])
+  const sources = new Map(), dispose = createKeyLight(switches, tint, sources)
 
   function push(name) {
     const key = name === 'button' ? button : keys[name]
@@ -60,7 +61,7 @@ export function createControls(model, extension, id) {
   }
 
   return {
-    push, update, dispose,
+    push, update, dispose, tint, sources,
     grab(ray, start) {
       // 投影到按下時的視平面，轉過手機後仍能沿實際天線方向拉。
       plane.setFromNormalAndCoplanarPoint(ray.direction, start)

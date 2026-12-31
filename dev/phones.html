@@ -9,9 +9,10 @@
   body{margin:0;background:#dae9ff;color:#101e42;font:600 14px/1.3 system-ui,sans-serif;overflow:hidden}
   canvas{display:block;touch-action:none;cursor:grab}
   #bar{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;justify-content:center;flex-wrap:wrap;gap:7px;width:max-content;max-width:98%}
-  #effects{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content}
+  #effects,#looks{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content}
+  #looks select{font:inherit;color:inherit;padding:8px;border:none;border-radius:18px}
   #effects button{padding:10px clamp(4px,2vw,14px)}
-  #bar[hidden],#effects[hidden]{display:none}
+  #bar[hidden],#effects[hidden],#looks[hidden]{display:none}
   fieldset{display:flex;margin:0;padding:4px;border:1px solid white;border-radius:24px;background:#ffffffdc;box-shadow:0 4px 16px #28345924;gap:2px}
   button{border:0;border-radius:20px;color:inherit;background:transparent;cursor:pointer;font:inherit;padding:8px 14px}
   button:hover{background:#dfe8fa}
@@ -20,6 +21,14 @@
   #fold{background:#1952d6;color:white}
   @media(max-width:650px){button{padding:8px 10px}#bar{max-width:360px;gap:4px}fieldset{padding:2px}}
 </style>
+<fieldset id="looks" aria-label="配色測試" hidden>
+  <select aria-label="整套配色" id="preset"></select>
+  <select aria-label="方向鍵" id="navShape">
+    <option value="round">圓形</option><option value="heart">愛心</option><option value="star">星星</option>
+    <option value="flower">花朵</option><option value="butterfly">蝴蝶</option>
+  </select>
+  <button id="factory">原廠</button>
+</fieldset>
 <fieldset id="effects" aria-label="動態效果">
   <button value="star">星星</button><button value="heart">愛心</button><button value="note">音符</button>
   <button value="bubble">泡泡</button><button value="firework">煙火</button>
@@ -36,7 +45,7 @@
 </nav>
 <script type="module">
 // ?model=a|b|c&quality=high|mid|low&open=0..1&t=秒&nobar，另可用 view=front、box。
-// t 定格，__step(秒) 往前走，__phone.press('ok') / release() 測鍵盤。
+// t 定格，__step(秒) 往前走，__phone.press('ok') / release() 測鍵盤。?look 顯示配色測試列。
 import * as THREE from 'three'
 import { createPhone } from '/src/phone/engine.js'
 import { createPhoneUI } from '/src/phone/ui.js'
@@ -45,17 +54,35 @@ const q = new URLSearchParams(location.search), frozen = q.has('t')
 const bar = document.querySelector('#bar'), fold = document.querySelector('#fold')
 const effects = document.querySelector('#effects')
 effects.hidden = bar.hidden = q.has('nobar')
+const looks = document.querySelector('#looks'), preset = document.querySelector('#preset'), navShape = document.querySelector('#navShape')
+if (q.has('look') && !bar.hidden) { effects.hidden = true; looks.hidden = false }
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: frozen })
 renderer.shadowMap.type = THREE.PCFShadowMap
 const canvas = renderer.domElement
 document.body.prepend(canvas)
 const scene = new THREE.Scene(), eye = new THREE.PerspectiveCamera(28, 1, 0.1, 100)
 const toneFor = id => id === 'a' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping
-const rig = new THREE.Group(), phone = createPhone({ renderer, toneFor, model: q.get('model'), quality: q.get('quality'), box: q.has('box') })
+const rig = new THREE.Group(), phone = createPhone({ renderer, toneFor, model: q.get('model'), quality: q.get('quality'), box: q.has('box'), preload: !q.has('solo') })
 scene.add(rig, phone.lights, phone.backdrop)
 rig.add(phone.group)
 phone.setOpenness(THREE.MathUtils.clamp(Number(q.get('open')) || 0, 0, 1))
 await phone.ready
+function syncLooks() {
+  preset.replaceChildren(new Option('整套配色', ''))
+  for (const set of phone.palettes.sets) {
+    const option = new Option(set.name, set.id)
+    option.selected = Object.entries(set.look).every(([key, value]) => phone.look[key] === value)
+    preset.add(option)
+  }
+  navShape.value = phone.look.nav
+}
+preset.onchange = () => {
+  const set = phone.palettes.sets.find(s => s.id === preset.value)
+  if (set) phone.setLook(set.look)
+  syncLooks()
+}
+navShape.onchange = () => { phone.setLook({ nav: navShape.value }); syncLooks() }
+document.querySelector('#factory').onclick = () => { phone.setLook(null); phone.setCharm(null); syncLooks() }
 
 const ui = createPhoneUI({ skin: phone.modelId })
 await ui.ready
@@ -98,6 +125,7 @@ function step(dt) {
     ui.setSkin(id)
     renderer.toneMapping = toneFor(id)
     select('#models', id)
+    if (!looks.hidden) syncLooks()
   }
   if (level !== phone.quality) {
     level = phone.quality

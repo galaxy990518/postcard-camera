@@ -1,8 +1,5 @@
-import * as THREE from 'three'
-
 // 鍵帽與機殼常共用材質。每顆鍵只分開亮度參數，沿用原本的貼圖、印刷和繪製次數。
-export function createKeyLight(id, switches) {
-  const tint = new THREE.Color({ a: '#009cff', b: '#ff9619', c: '#ff329d' }[id])
+export function createKeyLight(switches, tint, sources) {
   const changed = []
   for (const [object, state] of switches) {
     const pulse = { value: 0 }
@@ -14,9 +11,11 @@ export function createKeyLight(id, switches) {
       for (let o = mesh; o !== object; o = o.parent) if (switches.has(o)) return
       const source = mesh.material
       const mat = source.clone()
-      mat.customProgramCacheKey = () => source.customProgramCacheKey() + '/phone-key'
+      sources.set(mat, source)
+      const program = source.customProgramCacheKey(), compile = source.onBeforeCompile
+      mat.customProgramCacheKey = () => program + '/phone-key'
       mat.onBeforeCompile = (shader, renderer) => {
-        source.onBeforeCompile(shader, renderer)
+        compile.call(source, shader, renderer)
         shader.uniforms.keyPulse = pulse
         shader.uniforms.keyTint = { value: tint }
         shader.fragmentShader = 'uniform float keyPulse; uniform vec3 keyTint;\n' + shader.fragmentShader.replace(

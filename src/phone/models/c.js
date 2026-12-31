@@ -169,6 +169,11 @@ export function createModel({ renderer, quality = 'high' }) {
   }
   pose(0)
   return {
+    finish: {
+      body: [M.lid, M.base, M.plate, M.deck], accent: [M.pink, M.led],
+      ink: Object.entries(M).filter(([name]) => name.startsWith('print')).map(([, material]) => material),
+      window: [M.window], pad: M.nav, chrome: M.chrome,
+    },
     group, lights: S.lights, backdrop, pose, screens: { main: { mesh: main, material: M.main }, outer: { mesh: outer, material: M.outer } }, keys,
     antenna: { object: rod, travel: 0.5 }, button: { object: button, travel: 0.028, axis: V(-1, 0, 0) }, hook: { parent: base, position: eye.clone() }, surface, lid,
     update(dt, time) { sky.uTime.value = time; M.led.emissiveIntensity = 0.9 * Math.max(0, Math.sin(time * 1.6)) ** 6 }, // 小燈慢慢呼吸

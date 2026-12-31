@@ -9,7 +9,13 @@ export function createTargets(model) {
   const local = new V(), normal = new V(), a = new V(), b = new V()
   model.group.traverse(mesh => {
     if (!mesh.isMesh || !mesh.userData.part) return
-    parts.push(mesh)
+    const original = mesh.userData.hitGeometry
+    if (original) {
+      const proxy = new THREE.Mesh(original, mesh.material)
+      proxy.matrixWorld = mesh.matrixWorld
+      proxy.userData.part = mesh.userData.part
+      parts.push(proxy)
+    } else parts.push(mesh)
     const g = mesh.geometry
     if (!g.boundingBox) g.computeBoundingBox()
     if (mesh.userData.part !== 'antenna') return

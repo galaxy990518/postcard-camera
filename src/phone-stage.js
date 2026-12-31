@@ -5,6 +5,7 @@ import { createPhone } from './phone/engine.js'
 import { createPhoneUI } from './phone/ui.js'
 import { createDecorating } from './phone-deco.js'
 import { createPhoneSound } from './phone-sound.js'
+import { createSharing } from './phone-share.js'
 
 export const PHONES = [['a', '銀色未來機', 'linear-gradient(140deg,#fff,#b9c6da 45%,#2aa9e0)'], ['b', '透明果凍機', 'linear-gradient(140deg,#c8fff6,#14d2c4 50%,#ff8a3c)'], ['c', '銀粉辣妹機', 'linear-gradient(140deg,#fff,#f3c3d8 45%,#f0298c)']]
 const VIEWS = { a: [[0.1, -0.42, -0.16], [0.02, -0.26, -0.08]], b: [[0.1, 0.42, -0.13], [0.02, 0.3, -0.17]], c: [[0.1, -0.44, -0.1], [0.06, -0.36, -0.2]] } // [闔上, 打開]
@@ -20,6 +21,7 @@ export const CSS = `
 .ph-tools{position:absolute;left:calc(var(--edge) + env(safe-area-inset-left));bottom:calc(var(--edge) + env(safe-area-inset-bottom));display:flex;gap:8px}
 .ph button,.ph-pick span{font:inherit;color:inherit;border:0;border-radius:99px;background:rgb(255 255 255/.94);box-shadow:0 4px 14px rgb(20 20 60/.2);padding:.85em 1.2em;min-height:44px;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;transition:transform .15s}
 .ph button:hover,.ph-pick:hover span{transform:translateY(-2px)}.ph button:active{transform:scale(.96)}
+.ph .ph-share{position:absolute;right:calc(var(--edge) + env(safe-area-inset-right));top:calc(18px + env(safe-area-inset-top))}
 .ph .ph-fold{background:#1d1640;color:#fff}
 .ph-pick{position:relative}.ph-pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:0}
 .ph-models{position:absolute;right:calc(var(--edge) + env(safe-area-inset-right));bottom:calc(var(--edge) + env(safe-area-inset-bottom));margin:0;padding:0;border:0;display:flex;gap:10px;align-items:center;min-height:44px}
@@ -35,7 +37,7 @@ export const CSS = `
 const toneFor = (id) => (id === 'a' ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping)
 const read = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {} } catch { return {} } }
 
-export async function createPhoneStage({ renderer, quality = 'high', photos = async () => [], now, onBusy, onLeave }) {
+export async function createPhoneStage({ renderer, quality = 'high', photos = async () => [], now, onBusy, onLeave, onFit }) {
   const kept = read(), keep = (o) => { try { localStorage.setItem(KEEP, JSON.stringify(Object.assign(kept, o))) } catch { /* 無痕模式存不了就算了 */ } }
   let idle = 0
   const root = document.createElement('div'); root.className = 'ph'; root.hidden = true
@@ -64,7 +66,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
 
   // —— 按鈕 ——
   const style = document.createElement('style'); style.textContent = CSS; document.head.append(style)
-  root.innerHTML = `<div class="ph-tools"><button type="button" class="ph-fold">打開</button><label class="ph-pick"><input type="file" accept="image/*" aria-label="放照片當桌布"><span>放照片</span></label><button type="button" class="ph-deco">裝飾</button></div><fieldset class="ph-models" aria-label="換手機">${PHONES.map(([id, name, c]) => `<label title="${name}" style="--c:${c}"><input type="radio" name="ph-model" value="${id}" aria-label="${name}"><i></i></label>`).join('')}</fieldset><p class="ph-wait" role="status" hidden><i></i>準備中</p><p class="ph-tip"${kept.tip ? ' hidden' : ''}>往上滑，打開手機</p>`
+  root.innerHTML = `<div class="ph-tools"><button type="button" class="ph-fold">打開</button><label class="ph-pick"><input type="file" accept="image/*" aria-label="放照片當桌布"><span>放照片</span></label><button type="button" class="ph-deco">裝飾</button></div><fieldset class="ph-models" aria-label="換手機">${PHONES.map(([id, name, c]) => `<label title="${name}" style="--c:${c}"><input type="radio" name="ph-model" value="${id}" aria-label="${name}"><i></i></label>`).join('')}</fieldset><button type="button" class="ph-share">分享</button><p class="ph-wait" role="status" hidden><i></i>準備中</p><p class="ph-tip"${kept.tip ? ' hidden' : ''}>往上滑，打開手機</p>`
   document.body.append(root)
   const tip = root.querySelector('.ph-tip'), learned = () => { if (!tip.hidden) { tip.hidden = true; keep({ tip: 1 }) } }
   const fold = root.querySelector('.ph-fold'), file = root.querySelector('input[type=file]'), radios = [...root.querySelectorAll('[type=radio]')]
@@ -77,8 +79,10 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   radios.forEach((r) => { r.onchange = () => r.checked && setModel(r.value) })
 
   // 裝飾：先闔上、轉到正面，面板收起來才恢復平常的操作
-  const deco = createDecorating({ renderer, onDone() { root.classList.remove('is-deco'); onBusy?.(false) } }); deco.attach(phone.model, phone.modelId); deco.setQuality(fitted(quality))
+  const deco = createDecorating({ renderer, phone, onTab: (t) => { if (t === 'gems') phone.setOpen(false); if (t === 'charm') phone.setOpen(false) }, onPart: (p) => { if (p === 'keys' || p === 'nav') phone.setOpen(true) }, onShare: () => share.show(), onDone() { root.classList.remove('is-deco'); onBusy?.(false) } }); deco.attach(phone.model, phone.modelId); deco.setQuality(fitted(quality))
   phone.onModel = (model, id) => deco.attach(model, id)
+  const share = createSharing({ renderer, scene, rig, phone, before() { letGo(); sound.stop(); spin.set(0, 0); phone.ring(false); if (ui.state !== 'idle') ui.key('end'); ui.update(0.5); phone.setScreen(ui.main); phone.setOuterScreen(ui.outer) }, after() { onFit?.(); api.resize(); fold.textContent = phone.opening ? '闔上' : '打開'; idle = 0 } })
+  root.querySelector('.ph-share').onclick = () => share.show()
   const openDeco = () => { phone.setOpen(false); goal.set(0, 0); root.classList.add('is-deco'); onBusy?.(true); sound.stop(); deco.show() }
   root.querySelector('.ph-deco').onclick = openDeco
 
@@ -121,7 +125,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
   function shadows() { renderer.shadowMap.enabled = level !== 'low' }
   function tone() { renderer.toneMapping = toneFor(phone.visibleId) }
   const api = {
-    phone, ui, scene, eye, setModel, setPhoto: putPhoto,
+    phone, ui, scene, eye, share, setModel, get capturing() { return share.active }, setPhoto: putPhoto,
     show() { root.hidden = false; tone(); shadows(); refresh(); api.resize(); if (ringing) phone.ring(true) },
     hide() { sound.stop(); phone.ring(false); errand = null; spin.set(0, 0); deco.hide(); root.hidden = true; letGo() },
     resize() { eye.aspect = innerWidth / innerHeight; eye.clearViewOffset(); eye.setViewOffset(innerWidth, innerHeight, 0, innerHeight * (0.045 + bench * lift()), innerWidth, innerHeight); eye.updateProjectionMatrix() },
@@ -135,7 +139,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
       return held.kind
     },
     move(x, y) {
-      const r = cast(x, y); if (deco.open && !held) return 'crosshair'; if (!held) return phone.hover(r) ? 'pointer' : 'grab'
+      const r = cast(x, y); if (deco.placing && !held) return 'crosshair'; if (!held) return phone.hover(r) ? 'pointer' : 'grab'
       const dx = (x - held.x) * eye.aspect / 2, dy = (y - held.y) / 2 // 以畫面高度為 1
       if (held.deco) { if (!deco.move(r, x * eye.aspect, y) && Math.hypot(dx, dy) > 0.012) goal.set(clamp(held.tx + dx * 3, -0.9, 0.9), clamp(held.ty - dy * 3, -0.6, 0.6)); return held.hit ? 'grabbing' : 'crosshair' }
       const far = Math.hypot(dx, dy) > (TOUCH ? 0.014 : 0.01), tall = Math.abs(dy) > Math.abs(dx)
@@ -162,6 +166,7 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
       if (errand) { const what = errand; errand = null; if (ok) act(what) }
     },
     update(dt) {
+      if (share.active) return // 正在做卡片，畫面借給它用
       time += dt; idle = held ? 0 : idle + dt
       if (idle > 6 && !deco.open) { goal.x += (Math.round(goal.x / (Math.PI * 2)) * Math.PI * 2 - goal.x) * Math.min(1, dt * 1.5); goal.y -= goal.y * Math.min(1, dt * 1.5) } // 放著不動就慢慢轉回正面
       if (held?.wait > 0 && (held.wait -= dt) <= 0) { held.wait = 0; ui.key(held.key) }
@@ -174,10 +179,14 @@ export async function createPhoneStage({ renderer, quality = 'high', photos = as
       const id = phone.visibleId, [a, b] = VIEWS[id], k = clamp(phone.openness, 0, 1), changed = skin !== id
       if (changed) { skin = id; ui.setSkin(id); if (!root.hidden) tone() }
       rig.rotation.set(lerp(a[0], b[0], k) + turn.y, lerp(a[1], b[1], k) + turn.x + Math.sin(time * 0.7) * 0.03, lerp(a[2], b[2], k), 'ZXY'); rig.position.y = Math.sin(time * 1.1) * 0.03
-      const reach = phone.antennaExtension * (1 - k); eye.position.z = (9.8 + 0.9 * reach) * Math.max(1, lerp(0.66, 0.5, k) / eye.aspect) * (eye.aspect < 1 ? lerp(1.06, 1.01, k) : lerp(1.04, 1.13, k)) * (1 + bench * (1 / (1 - lift() * 2) - 1) * 0.72)
+      const reach = phone.antennaExtension * (1 - k), stood = () => eye.position.z / (1 + bench * (1 / (1 - lift() * 2) - 1) * 0.95); eye.position.z = (9.8 + 0.9 * reach) * Math.max(1, lerp(0.66, 0.5, k) / eye.aspect) * (eye.aspect < 1 ? lerp(1.06, 1.01, k) : lerp(1.04, 1.13, k)) * (1 + bench * (1 / (1 - lift() * 2) - 1) * 0.95)
+      // 面板打開時鏡頭會退後、往上移，背景板跟著放大下移，看起來就停在原地
+      const far = 1 + (eye.position.z / stood() - 1) * eye.position.z / (eye.position.z + 6); phone.backdrop.scale.setScalar(bench > 0.001 ? far : 1); phone.backdrop.position.y = -bench * lift() * 2 * Math.tan(eye.fov * Math.PI / 360) * (eye.position.z + 6)
       const drawn = deco.open && !changed ? 0 : ui.update(dt); if (changed || drawn & 1) phone.setScreen(ui.main); if (changed || drawn & 2) phone.setOuterScreen(ui.outer)
     },
-    render() { // 相機那面自己管影子和統計，這裡借用完要還回去
+    render() {
+      if (share.active) return
+      // 相機那面自己管影子和統計，這裡借用完要還回去
       const s = renderer.shadowMap, auto = s.autoUpdate, busy = held || phone.openness !== lastOpen || idle < 1; lastOpen = phone.openness
       s.autoUpdate = false; if (frame++ % (busy ? (TOUCH ? 2 : 1) : 3) === 0) s.needsUpdate = true // 沒在動時影子每三張算一次就好
       renderer.info.reset(); renderer.render(scene, eye); s.autoUpdate = auto

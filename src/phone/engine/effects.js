@@ -50,7 +50,7 @@ export function createEffects(group, renderer) {
     const { id, model } = unit
     const fire = type === TRAIL, bubble = type === BUBBLE
     const n = hinge ? 6 : Math.ceil((fire ? 15 : 9) * power)
-    const colors = accents[id].colors
+    const colors = unit.finish.colors.length ? unit.finish.colors : accents[id].colors
     if (hinge) {
       origin.setFromMatrixPosition(relative(pivotOf(model)))
       origin.z += 0.16
@@ -136,6 +136,7 @@ export function createEffects(group, renderer) {
       return
     }
     const open = openness >= 0.5, theme = accents[id]
+    const light = unit.finish.colors[0] ?? theme.colors[0]
     mesh.count = 0
     if (ringing || volume) {
       const prev = cycle
@@ -161,7 +162,7 @@ export function createEffects(group, renderer) {
       flash = Math.min(1, flash + dt / 0.27)
       at.setFromMatrixPosition(relative(pivotOf(model)))
       at.z += 0.18
-      draw(RING, theme.colors[0], 1 - flash, at, 0.49 + flash * 0.77, 0.09 + flash * 0.22)
+      draw(RING, light, 1 - flash, at, 0.49 + flash * 0.77, 0.09 + flash * 0.22)
     }
     if (volume) {
       const pulse = Math.sin(cycle * TAU)
@@ -169,10 +170,10 @@ export function createEffects(group, renderer) {
         at.fromArray(theme.tip)
         if (id === 'c' && open) at.x += 0.075 // 短天線的光暈從上蓋側邊露出
         at.applyMatrix4(relative(model.antenna.object))
-        draw(GLOW, theme.colors[0], pulse * volume, at, 0.34)
+        draw(GLOW, light, pulse * volume, at, 0.34)
       } else {
         at.fromArray(open ? theme.main : theme.outer).applyMatrix4(relative(model.lid))
-        draw(GLOW, theme.colors[0], -pulse * volume, at, 0.29)
+        draw(GLOW, light, -pulse * volume, at, 0.29)
       }
     }
     mesh.visible = warming || mesh.count > 0

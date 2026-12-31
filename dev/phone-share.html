@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>明信片相機 · 吊飾與收藏卡</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#141435;color:#fff;font:16px system-ui,sans-serif}
+main{width:1500px;padding:0 32px 24px;margin:auto;background:radial-gradient(ellipse at 87% 0,#382963,#101431 65%)}
+header{height:100px;display:flex;align-items:center;gap:25px;border-bottom:1px solid #8686bd88;margin-bottom:20px}
+header b{font:bold 21px monospace;letter-spacing:3px;color:#78f7ff}
+h1{font-size:31px;margin:0;letter-spacing:4px}
+header span{margin-left:auto;color:#c7cdf5;letter-spacing:2px}
+section{display:grid;grid-template-columns:repeat(5,1fr);gap:18px}
+figure{margin:0;text-align:center;display:grid;justify-items:center}
+.tile{width:100%;display:flex;justify-content:center;align-items:center;border-radius:26px;overflow:hidden;background:radial-gradient(ellipse 85% 98% at 45% 41%,#fff,#cfd2ff 61%,#9689da)}
+figure:nth-child(3n) .tile{background:radial-gradient(ellipse at 42% 37%,#fff,#ffdafa 62%,#d887cd)}
+figure:nth-child(3n+2) .tile{background:radial-gradient(ellipse at 42% 37%,#fff,#bffaff 62%,#71baff)}
+figcaption{padding:10px 0 6px;letter-spacing:2px;font-weight:650;font-size:19px}
+figcaption b{color:#a9b3df;font:17px monospace;margin-right:12px}
+#phones{margin-top:20px;grid-template-columns:repeat(3,1fr)}
+.pair{display:grid;gap:12px;justify-items:center}
+.pair img{display:block;width:234px;box-shadow:0 8px 22px #02011988;outline:1px solid #ffffff66}
+.clear img{background:repeating-conic-gradient(#cac5e4 0 25%,#f6f6ff 0 50%) 0/20px 20px}
+body.live main{max-width:960px;width:100%;min-height:100vh}
+.live header{height:auto;padding:20px 0;flex-wrap:wrap}
+.live header span{display:none}
+#preview{text-align:center}
+#preview canvas,#preview img{max-width:100%;max-height:62vh}
+#controls{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:12px}
+button,select,input{padding:8px;border-radius:10px;border:0;font:inherit;max-width:100%}
+button{background:#8df9ff;cursor:pointer}
+output{display:block;text-align:center;margin:12px}
+</style>
+<main>
+<header><b>POCKET / 13</b><h1></h1><span></span></header>
+<section id="grid"></section><section id="phones"></section>
+<div id="preview"></div><div id="controls"></div><output></output>
+</main>
+<script type="module">
+import * as THREE from 'three'
+import {createPhone} from '/src/phone/engine.js'
+import {createPhoneUI} from '/src/phone/ui.js'
+import {createCharm} from '/src/phone/engine/charm.js'
+import {charms,chains} from '/src/phone/charms/index.js'
+import {backgrounds,makeImage,makeGif} from '/src/phone/share/index.js'
+const q=new URLSearchParams(location.search),sheet=q.get('sheet')
+const $=sel=>document.querySelector(sel), report={ms:[],images:[]}
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
+const scene=new THREE.Scene(), view=new THREE.PerspectiveCamera(28,1,.1,100)
+const toneFor=id=>id==='a'?THREE.ACESFilmicToneMapping:THREE.NeutralToneMapping
+const phone=createPhone({renderer,model:q.get('model')||'c',toneFor,quality:q.get('quality')||'low',preload:false})
+const ui=createPhoneUI({storage:null})
+scene.add(phone.lights,phone.group)
+await phone.ready
+const photo=document.createElement('canvas')
+photo.width=photo.height=512
+const sample=new Image()
+sample.src='/icons/icon-512.png'
+await sample.decode()
+photo.getContext('2d',{willReadFrequently:true}).drawImage(sample,0,0)
+let id,pendant='fluff',chain='stars',color
+function change(){
+  phone.setCharm(pendant?{pendant,chain,color,photo}:null)
+}
+async function model(next){
+  await phone.setModel(next)
+  id=next
+  renderer.toneMapping=toneFor(id)
+  for(let i=0;i<38;i++)phone.update(1/60,0)
+  ui.setSkin(id);ui.setState('idle',{now:new Date(2027,2,14,10,28)})
+  ui.update(0)
+  phone.setScreen(ui.main);phone.setOuterScreen(ui.outer)
+}
+await model(phone.modelId)
+if(q.has('look')){
+  phone.setLook(phone.palettes.sets[Number(q.get('look'))].look)
+  for(let i=0;i<22;i++)phone.update(1/60,0)
+}
+change()
+function draw(t,w,h){
+  if(renderer.domElement.width!==w || renderer.domElement.height!==h)renderer.setSize(w,h,false)
+  const a=t*2*Math.PI,k=(1-Math.cos(a))*.5, side=id==='b'?1:-1
+  phone.setOpenness(k)
+  phone.group.rotation.set(.075-.09*k,side*(.43-.23*k)+.12*Math.sin(a),-.135+.092*k,'ZXY')
+  phone.update(1/15,t*2.4)
+  view.aspect=w/h
+  view.position.set(0,h>w?-.06:-.27,(h>w?11.5:12.35)*(id==='b'?.94:1))
+  view.updateProjectionMatrix()
+  renderer.render(scene,view)
+  return renderer.domElement
+}
+function title(a,b){$('h1').textContent=a;$('header span').textContent=b}
+function figure(parent,title){
+  const fig=document.createElement('figure')
+  const tag=document.createElement('figcaption')
+  tag.innerHTML='<b>'+String(parent.children.length+1).padStart(2,'0')+'</b>'+title
+  fig.append(tag)
+  parent.append(fig)
+  return fig
+}
+function tile(parent,title,src,w,h){
+  const fig=figure(parent,title)
+  const box=document.createElement('div')
+  box.className='tile'
+  const c=document.createElement('canvas')
+  c.width=src.width;c.height=src.height
+  c.style.width=w+'px';c.style.height=h+'px'
+  c.getContext('2d',{willReadFrequently:true}).drawImage(src,0,0)
+  box.append(c);fig.prepend(box)
+}
+async function catalog(){
+  title('隨身小物','14 款吊飾　 /　 銀鍊、珠珠、星星珠、緞帶')
+  const anchor=new THREE.Group()
+  scene.add(anchor)
+  const charm=createCharm({group:phone.model.group,hook:{parent:anchor,position:new THREE.Vector3(0,0,0)}},'c','high')
+  phone.group.visible=false
+  const eye=new THREE.OrthographicCamera(-.35,.35,.34,-.34,.1,10)
+  renderer.setSize(540,524,false)
+  for(const [i,item] of [...charms,{id:null,name:'丙款原廠'}].entries()){
+    const start=performance.now()
+    charm.setDesign(item.id?{pendant:item.id,chain:chains[i%4].id,photo}:null)
+    report.ms.push(+(performance.now()-start).toFixed(1))
+    for(let j=0;j<30;j++)charm.update(1/60,false)
+    const group=anchor.children[0],chip=group.getObjectByName('pendant')
+    const center=chip.getWorldPosition(new THREE.Vector3())
+    eye.position.copy(center).add(new THREE.Vector3(0,.074,3))
+    renderer.render(scene,eye)
+    tile($('#grid'),item.name,renderer.domElement,270,262)
+  }
+  charm.dispose();scene.remove(anchor);phone.group.visible=true
+  for(const [i,v] of ['a','b','c'].entries()){
+    await model(v)
+    pendant=['echo','soda','fluff'][i];chain=['beads','stars','ribbon'][i];change()
+    for(let j=0;j<40;j++)phone.update(1/60,0)
+    tile($('#phones'),['啵頻 × 珠珠','橘汽 × 星星珠','絨朵 × 緞帶'][i],draw(.055,774,774),466,466)
+  }
+}
+async function collection(){
+  title('口袋收藏卡','限時動態　1080 × 1920　 /　 方形　1080 × 1080')
+  for(const [i,bg] of backgrounds.entries()){
+    const next=['a','b','c'][i%3]
+    if(next!==id)await model(next)
+    pendant=charms[[1,9,10,0,11,5,2,4,3,12][i]].id
+    chain=chains[i%4].id
+    change()
+    if(i>=3) {
+      phone.setLook(phone.palettes.sets[[3,2,1,2,0,5,7][i-3]].look)
+      for(let j=0;j<22;j++)phone.update(1/60,0)
+    }
+    const fig=figure($('#grid'),bg.name)
+    const pair=document.createElement('div')
+    pair.className=bg.id==='transparent'?'pair clear':'pair'
+    fig.prepend(pair)
+    for(const size of ['story','square']){
+      const blob=await makeImage((t,w,h)=>draw(size==='story'?.5:0,w,h),{size,background:bg.id,caption:size==='story'?'收藏今天的小小閃光':'有空打給我'})
+      const img=new Image()
+      img.src=URL.createObjectURL(blob);await img.decode()
+      URL.revokeObjectURL(img.src)
+      report.images.push([img.width,img.height,blob.size])
+      pair.append(img)
+    }
+  }
+}
+function live(){
+  document.body.className='live'
+  title('鑰匙圈與存檔','')
+  const controls=$('#controls'),preview=$('#preview'),status=$('output')
+  function choose(options,initial,fn){
+    const el=document.createElement('select')
+    for(const o of options)el.add(new Option(o.name,o.id))
+    el.value=initial;el.onchange=async()=>{await fn(el.value);change();show()}
+    controls.append(el)
+    return el
+  }
+  let t=.06
+  const show=()=>preview.replaceChildren(draw(t,620,620))
+  choose([...'abc'].map((id,i)=>({id,name:'甲乙丙'[i]})),id,model)
+  choose([{id:'',name:'原廠'},...charms],pendant,v=>{pendant=v;color=null})
+  choose(chains,chain,v=>chain=v)
+  const bg=choose(backgrounds,'disco',()=>{})
+  const size=choose([{id:'square',name:'方形'},{id:'story',name:'限動'}],'square',()=>{})
+  const input=document.createElement('input')
+  input.value='有空打給我';controls.append(input)
+  const button=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;controls.append(b)}
+  button('開合',()=>{t=t<.3?.5:0;show()})
+  let job,lastURL
+  async function save(gif){
+    if(job)return
+    job=new AbortController()
+    try {
+      const blob=await (gif?makeGif:makeImage)(gif?draw:(_,w,h)=>draw(t,w,h),{background:bg.value,size:size.value,caption:input.value,signal:job.signal,onProgress:v=>status.textContent=Math.round(v*100)+'%'})
+      const a=document.createElement('a'),img=new Image()
+      if(lastURL)URL.revokeObjectURL(lastURL)
+      img.src=a.href=lastURL=URL.createObjectURL(blob)
+      a.download='手機.'+(gif?'gif':'png');a.textContent='下載 '+a.download
+      a.style.color='white'
+      preview.replaceChildren(img);status.replaceChildren(a)
+    } catch(e){status.textContent=e.name==='AbortError'?'已取消':e.message}
+    finally{job=null}
+  }
+  button('PNG',()=>save(false));button('GIF',()=>save(true));button('取消',()=>job?.abort())
+  show()
+}
+Object.assign(window,{draw,makeImage,makeGif,phone,renderer,change,photo,model,__info:()=>report})
+if(sheet==='charms')await catalog()
+else if(sheet==='share')await collection()
+else live()
+window.__ready=true
+</script>
+</html>

@@ -28,7 +28,7 @@ const at = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(ne
 const shelf = new WeakMap(), once = (renderer, name, make) => { let s = shelf.get(renderer); if (!s) shelf.set(renderer, (s = new Map())); if (!s.has(name)) s.set(name, make()); return s.get(name) }
 const merge = (l) => { const flat = l.map((g) => (g.index ? g.toNonIndexed() : g)), out = mergeGeometries(flat); for (const g of new Set([...l, ...flat])) g.dispose(); return out }
 
-export function createModel({ renderer, quality = 'high' }) {
+export function createModel({ renderer, quality = 'high', materialOwner = renderer }) {
   const D = DETAIL[quality] ?? 1, high = quality === 'high', low = quality === 'low', n = (v, min = 3) => Math.max(min, Math.round(v * D))
   const env = once(renderer, 'env', () => studio(renderer)).texture, trash = new Set(), keep = (o) => (trash.add(o), o)
 
@@ -52,13 +52,14 @@ export function createModel({ renderer, quality = 'high' }) {
 
   // ── 材質 ──
   const T = once(renderer, high ? 'maps' : 'maps-s', () => ({ pcb: board(), key: keyAtlas(), print: print(high ? 768 : 448), inner: innerPrint((y) => FACE.w(y) - 0.075, high ? 640 : 448), sticker: sticker() }))
-  const M = once(renderer, high ? 'mats' : 'mats-s', () => { const decal = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }); return {
+  // 同一台 renderer 上可能同時有編輯與匯出兩支手機。共用貼圖，分開保留換色 uniform。
+  const M = once(materialOwner, high ? 'mats' : 'mats-s', () => { const decal = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }); return {
     white: striped({ cut: 'smile' }), plate: striped({ inner: true }), tray: striped(), steel: silver('#f6fafb', 0.2), chrome: silver('#f4f7f8', 0.07), paint: silver('#e2e8ea', 0.34), gold: silver('#ffd98a', 0.25),
     dark: rubber('#12363a'), orange: rubber('#ff7a12', 0.38), chip: rubber('#16282c', 0.45), cell: solid({ color: '#ffffff', roughness: 0.35, clearcoat: 1 }), nav: solid({ color: '#0b6d78', roughness: 0.12, clearcoat: 1 }), bezel: solid({ color: '#041c22', roughness: 0.14, clearcoat: 1 }), led: solid({ color: '#ff7a12', roughness: 0.3, emissive: '#ff5a00', emissiveIntensity: 0.6 }),
     key: solid({ map: T.key, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03 }), pcb: solid({ map: T.pcb, roughness: 0.5, clearcoat: 0.5 }), sticker: solid({ map: T.sticker, roughness: 0.5 }), hole: new THREE.MeshBasicMaterial({ color: '#0a6a70' }), arrow: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
     inside: glassy({ power: 0.4 }), lens: glassy({ cut: 'lens' }), pane: glassy({ power: 0.55 }), print: decal(T.print), inner: decal(T.inner),
   } })
-  const gels = once(renderer, high ? 'gels' : 'gels-s', () => Object.fromEntries(['', 'lid'].map((cut) => [cut, high ? [gel({ cut })] : [tint({ cut }), glassy({ cut, power: 1.3, spec: 0.7, glow: 1 })]]))), gelOf = (cut = '') => gels[cut]
+  const gels = once(materialOwner, high ? 'gels' : 'gels-s', () => Object.fromEntries(['', 'lid'].map((cut) => [cut, high ? [gel({ cut })] : [tint({ cut }), glassy({ cut, power: 1.3, spec: 0.7, glow: 1 })]]))), gelOf = (cut = '') => gels[cut]
 
   // ── 組裝：同一個父物件、同一種材質、同一個 part 的零件最後合併成一個 mesh ──
   const group = new THREE.Group(), base = new THREE.Group(), hinge = new THREE.Group(), lid = new THREE.Group(), inside = new THREE.Group(), bins = new Map()
@@ -165,6 +166,11 @@ export function createModel({ renderer, quality = 'high' }) {
   }
   pose(0)
   return {
+    finish: {
+      body: [M.white, M.plate, M.tray, M.cell], accent: [M.orange, M.led, M.nav],
+      circuit: [M.pcb], ink: [M.print, M.inner, M.sticker],
+      shell: gels[''], window: gels.lid, pad: M.nav, chrome: M.chrome, arrow: M.arrow,
+    },
     group, lights, backdrop: back, pose, screens, keys, lid,
     antenna: { object: pull, travel: 0.42 }, button: { object: side, travel: 0.03, axis: new THREE.Vector3(-1, 0, 0) }, hook: { parent: base, position: hook },
     surface(x, y) { // 小螢幕、喇叭孔、接縫和邊緣不能貼
