@@ -213,13 +213,11 @@ export function buildTheme(id, layout) {
     if (g.petals) list.push([g.petals, mat(baseKind(kind), 'petals')]); if (g.rind) list.push([g.rind, mat('orange', 'rind')]); list.push([parts, mat('', 'parts')])
     instance(list, mine, (h, c) => { const q = mix(0.82, 1.08, h.tint); c.setRGB(q, q * mix(0.92, 1.06, (h.tint * 7) % 1), q) })
   })
-  return { id, root, branches, stem, instanced, // 換細緻度：面數立刻換；多的葉子先縮小再不畫（springs 處理），所以不會閃。materials 傳入時一起換材質
+  return { id, root, branches, stem, instanced, // 換細緻度：面數立刻換；多的葉子先縮小再不畫（springs 處理），所以不會閃
     setQuality(id, now) {
       quality.level = Math.max(0, LEVELS.indexOf(id)); for (const m of meshes) m.geometry.setDrawRange(...m.geometry.userData.ranges[quality.level])
       for (const t of trims) { t.keep = Math.max(1, Math.round(t.hosts.length * [1, 0.72, 0.5][quality.level])); t.mesh.count = now ? t.keep : t.hosts.length; t.hosts.forEach((h, i) => { h.want = i < t.keep ? 1 : 0; if (now) h.show = h.want }) }
     },
     trim() { for (const t of trims) t.mesh.count = t.keep ?? t.hosts.length },
-    // lite：不算凹凸和反光層。貼圖共用，第一次用到才建
-    dress(lite) { for (const m of meshes) { const full = (m.userData.full ??= m.material); m.material = lite && !full.userData.keep ? (full.userData.lite ??= keep(M.lite(full))) : full } },
     stats: () => { const n = (m, t) => m.geometry.userData.ranges[t][1] / 3 * (m.isInstancedMesh ? m.count : 1), sum = (l, t) => Math.round(l.reduce((s, m) => s + n(m, t), 0)); return { triangles: sum(meshes, quality.level), 影子: sum(meshes.filter((m) => m.castShadow), 2), ...count, 繪製次數: meshes.length, 避開穿插: fixed, 投影子: meshes.filter((m) => m.castShadow).length, leaves: Object.values(leaves).flat().filter((h) => h.want !== 0).length, branches: branches.length } }, dispose: () => trash.forEach((x) => x.dispose()) }
 }

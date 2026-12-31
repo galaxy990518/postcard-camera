@@ -1,13 +1,17 @@
 import * as THREE from 'three'
 import { col } from './util.js'
 
+// 省電開關：1＝全部算，0＝跳過凹凸和環境反光層。同一支著色器裡用條件跳過，切換時不必重新編譯，所以不會頓
+export const fine = { value: 1 }
+const always = { value: 1 }
+const MAPS = THREE.ShaderChunk.lights_fragment_maps.replace('clearcoatRadiance +=', 'if ( uFine > 0.5 ) clearcoatRadiance +=')
 // 背光：光從花瓣後面穿過來，越靠邊緣（aThin=1）越透
 // 另外把漫射光自己收一次肩：光再強也停在飽和的顏色，不會被色調映射洗白
-export function translucent(mat, amount, tint = '#ffffff', core = 0.35, gain = 0.6, top = 0.76) {
+export function translucent(mat, amount, tint = '#ffffff', core = 0.35, gain = 0.6, top = 0.76, switchable = true) {
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uTrans = { value: amount }; s.uniforms.uTint = { value: col(tint) }; s.uniforms.uCore = { value: core }; s.uniforms.uKnee = { value: new THREE.Vector2(gain, top) }
+    s.uniforms.uTrans = { value: amount }; s.uniforms.uTint = { value: col(tint) }; s.uniforms.uCore = { value: core }; s.uniforms.uKnee = { value: new THREE.Vector2(gain, top) }; s.uniforms.uFine = switchable ? fine : always
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aThin;\nvarying float vThin;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvThin = aThin;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTrans;\nuniform float uCore;\nuniform vec2 uKnee;\nuniform vec3 uTint;\nvarying float vThin;').replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTrans;\nuniform float uFine;\nuniform float uCore;\nuniform vec2 uKnee;\nuniform vec3 uTint;\nvarying float vThin;').replace('#include <normal_fragment_maps>', 'if ( uFine > 0.5 ) {\n#include <normal_fragment_maps>\n}').replace('#include <lights_fragment_maps>', MAPS).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       vec3 backLight = vec3( 0.0 );
       #if NUM_DIR_LIGHTS > 0
       #pragma unroll_loop_start
@@ -41,14 +45,8 @@ export const partMat = () => translucent(phys({ vertexColors: true, roughness: 0
 export const rindMat = (t) => translucent(phys({ map: t.map, bumpMap: t.bump, bumpScale: 1.6, vertexColors: true, roughness: 0.4, clearcoat: 0.75, clearcoatRoughness: 0.22 }), 0.12, '#ffffff', 1, 0.75, 1.05)
 // 切面：反光層也跟著果粒起伏，才會是一顆一顆的水光而不是整片玻璃
 export const fleshMat = (t, trans) => {
-  const m = translucent(phys({ map: t.map, bumpMap: t.bump, bumpScale: 3.6, vertexColors: true, roughness: 0.3, specularIntensity: 0.8, clearcoat: 1, clearcoatRoughness: 0.13, envMapIntensity: 0.5 }), trans, '#ffffff', 1, 0.68, 1.0), base = m.onBeforeCompile
+  const m = translucent(phys({ map: t.map, bumpMap: t.bump, bumpScale: 3.6, vertexColors: true, roughness: 0.3, specularIntensity: 0.8, clearcoat: 1, clearcoatRoughness: 0.13, envMapIntensity: 0.5 }), trans, '#ffffff', 1, 0.68, 1.0, false), base = m.onBeforeCompile
   m.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal = normalize( mix( clearcoatNormal, normal, 0.7 ) );\n#endif') }
-  m.customProgramCacheKey = () => 'plant-flesh'; m.userData.keep = true // 果肉只有幾片，省電時照樣用完整材質，不然會變淡
+  m.customProgramCacheKey = () => 'plant-flesh'
   return m
-}
-// 省電版：同一套貼圖和顏色，拿掉凹凸和反光層，用低一點的粗糙度補回光澤
-export const lite = (full) => {
-  const m = full.clone(); m.userData = {}; m.onBeforeCompile = full.onBeforeCompile; m.customProgramCacheKey = full.customProgramCacheKey
-  if (full.clearcoat) { m.roughness = full.roughness * 0.8; m.specularIntensity = 1 }
-  m.bumpMap = null; m.clearcoat = 0; return m
 }

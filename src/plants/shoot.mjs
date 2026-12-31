@@ -73,9 +73,23 @@ try {
       const N = await import('/src/plants/index.js?real')${vs.includes('改前') ? `, O = await import('/${encodeURI(out)}/改前程式/index.js')` : ', O = null'}
       export function createPlants(o) {
         const now = N.createPlants(o), old = O?.createPlants(o); let cur = now, theme
-        window.__use = (v) => { cur = v === '改前' ? old : now; if (old) { if (!old.group.parent) now.group.parent.add(old.group); old.group.visible = v === '改前' } now.group.visible = v !== '沒有' && v !== '改前'; window.__idle = v === '不動'; if (!/^(改前|沒有|mid|low)$/.test(v)) now.setQuality?.('high'); cur.setTheme(theme); if (/^(high|mid|low)$/.test(v)) now.setQuality?.(v); cur.group.traverse((m) => { if (m.isMesh) { m.userData.cs ??= m.castShadow; m.castShadow = v !== '沒影子' && m.userData.cs; if (m.material.userData.cc === undefined) m.material.userData.cc = m.material.clearcoat; const M = m.material, u = M.userData; if (u.b === undefined) u.b = M.bumpMap; m.material.clearcoat = v === '沒亮層' || v === '全省' ? 0 : u.cc; const bm = v === '沒凹凸' || v === '全省' ? null : u.b; if (M.bumpMap !== bm) { M.bumpMap = bm; M.needsUpdate = true } m.receiveShadow = v !== '不收影子'; if (v === '純色') { m.userData.m ??= m.material; m.material = (window.__flat ??= new Flat({ color: '#3a3' })) } else if (m.userData.m) m.material = m.userData.m } }) }
+        window.__r = o.renderer; window.__use = (v) => { cur = v === '改前' ? old : now; if (old) { if (!old.group.parent) now.group.parent.add(old.group); old.group.visible = v === '改前' } now.group.visible = v !== '沒有' && v !== '改前'; window.__idle = v === '不動'; if (!/^(改前|沒有|mid|low)$/.test(v)) now.setQuality?.('high'); cur.setTheme(theme); if (/^(high|mid|low)$/.test(v)) now.setQuality?.(v); cur.group.traverse((m) => { if (m.isMesh) { m.userData.cs ??= m.castShadow; m.castShadow = v !== '沒影子' && m.userData.cs; if (m.material.userData.cc === undefined) m.material.userData.cc = m.material.clearcoat; const M = m.material, u = M.userData; if (u.b === undefined) u.b = M.bumpMap; m.material.clearcoat = v === '沒亮層' || v === '全省' ? 0 : u.cc; const bm = v === '沒凹凸' || v === '全省' ? null : u.b; if (M.bumpMap !== bm) { M.bumpMap = bm; M.needsUpdate = true } m.receiveShadow = v !== '不收影子'; if (v === '純色') { m.userData.m ??= m.material; m.material = (window.__flat ??= new Flat({ color: '#3a3' })) } else if (m.userData.m) m.material = m.userData.m } }) }
         return new Proxy(now, { get: (t, k) => k === 'setTheme' ? (id) => { theme = id; cur.setTheme(id) } : k === 'update' ? (...a) => { if (old) old.group.position.copy(now.group.position); cur.group.updateMatrixWorld(true); if (window.__idle) return; cur.update(...a) } : typeof cur[k] === 'function' && k !== 'group' ? cur[k].bind(cur) : t[k] })
       }` })))
+    if (process.env.LIVE) { // 真的每秒張數（瀏覽器上限 60），再連續切換細緻度看會不會頓、會不會漏記憶體
+      await open('all', 'theme=orchard&still&quality=high'); await page.waitForTimeout(5000)
+      for (const id of ['island', 'sunset', 'orchard']) log(id, await page.evaluate(async ([id, vs, rounds]) => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), t = {}; document.querySelector(`#ui .pc-themes input[value="${id}"]`)?.click(); await wait(1500)
+        for (let k = 0; k < rounds; k++) for (const v of k % 2 ? [...vs].reverse() : vs) { window.__quality('high'); window.__use(v); await wait(300); const n = await new Promise((done) => { let n = 0; const a = performance.now(), f = () => { const d = performance.now() - a; if (d > 900) done(n / d * 1000); else { n++; requestAnimationFrame(f) } }; requestAnimationFrame(f) }); (t[v] ??= []).push(Math.round(n)) }
+        return vs.map((v) => `${v} ${t[v].sort((a, b) => a - b)[t[v].length >> 1]} 張（${t[v].join('、')}）`).join('｜') + ` 畫質 ${window.__info().quality}`
+      }, [id, vs, Number(process.env.ROUNDS ?? 5)]))
+      log('切換', JSON.stringify(await page.evaluate(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), m = () => ({ ...window.__r.info.memory, 著色器: window.__r.info.programs.length }), ids = ['orchard', 'island', 'sunset'], out = {}
+        let worst = 0, last = performance.now(), on = true; const f = (n) => { worst = Math.max(worst, n - last); last = n; if (on) requestAnimationFrame(f) }; requestAnimationFrame(f)
+        const lap = async (name) => { worst = 0; let theme = 0, q1 = 0; for (const id of ids) { document.querySelector(`#ui .pc-themes input[value="${id}"]`)?.click(); await wait(500); theme = Math.max(theme, worst); worst = 0; for (const q of ['mid', 'low', 'high']) { window.__use(q); await wait(350) } q1 = Math.max(q1, worst); worst = 0 } out[name] = { ...m(), 換主題最久一格: Math.round(theme), 換畫質最久一格: Math.round(q1) } }
+        await lap('第一輪'); await lap('第二輪'); await lap('第三輪'); on = false; return out
+      })))
+    } else {
     await open('all', 'theme=orchard&t=0.1'); log(await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); return g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL) }))
     for (const id of (process.env.THEMES ?? 'orchard,island,sunset').split(',')) log(id, await page.evaluate(async ([id, vs, rounds]) => {
       document.querySelector(`#ui .pc-themes input[value="${id}"]`)?.click()
@@ -83,6 +97,7 @@ try {
       for (let k = 0; k < rounds; k++) for (const v of k % 2 ? [...vs].reverse() : vs) { window.__use(v); if (!k) window.__step(0.5); for (let i = 0; i < 2; i++) { window.__step(1 / 60); end() } for (let i = 0; i < 9; i++) { const a = performance.now(); window.__step(1 / 60); end(); (t[v] ??= []).push(performance.now() - a) } const f = window.__info(); tri[v] = `${Math.round(f.triangles / 1000)}k 面、${f.calls} 次` }
       return vs.map((v) => `${v} ${mid(t[v]).toFixed(1)}毫秒（${tri[v]}）`).join('｜')
     }, [id, vs, rounds]))
+    }
   } else if (mode === 'burst') {
     await blank()
     const r = await page.evaluate(async () => {

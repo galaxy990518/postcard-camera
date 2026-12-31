@@ -5,7 +5,7 @@ import { THEMES, DEFAULT_THEME } from '../themes.js'
 import { MAX_CHARS, tidy, chars } from './card.js'
 
 const CSS = `
-#ui .pk{--edge:clamp(18px,2.5vw,44px);--row:clamp(47px,6.14vw,107px);--u:clamp(14px,min(.95vw,2.2vh),18px);--ink:#1d1640;position:absolute;inset:0;pointer-events:none;font-family:'Archivo Black','LXGW WenKai TC','PingFang TC','Microsoft JhengHei','Noto Sans TC',system-ui,sans-serif;font-weight:700;font-synthesis:none;font-size:var(--u);line-height:1.2;color:var(--ink)}
+#ui .pk{--edge:clamp(18px,2.5vw,44px);--row:clamp(47px,3.2vw,54px);--u:clamp(14px,min(.95vw,2.2vh),16px);--ink:#1d1640;position:absolute;inset:0;pointer-events:none;font-family:'Archivo Black','LXGW WenKai TC','PingFang TC','Microsoft JhengHei','Noto Sans TC',system-ui,sans-serif;font-weight:700;font-synthesis:none;font-size:var(--u);line-height:1.2;color:var(--ink)}
 #ui .pk *{box-sizing:border-box}
 #ui .pk-panel{position:absolute;left:calc(var(--edge) + env(safe-area-inset-left));top:0;bottom:0;width:min(37vw,21em);display:flex;flex-direction:column;justify-content:center;gap:1em;visibility:hidden;opacity:0;transform:translateX(-1.6em);transition:opacity .22s,transform .22s,visibility 0s .22s;outline:none}
 #ui .pk-panel.on{visibility:visible;opacity:1;transform:translateY(calc(var(--lift,0px)*-1));transition:opacity .35s .15s,transform .5s .15s cubic-bezier(.3,1.5,.5,1),visibility 0s}
@@ -44,7 +44,7 @@ const CSS = `
 #ui .pk-spin{animation:pk-spin .8s linear infinite}@keyframes pk-spin{to{transform:rotate(1turn)}}
 #ui .pk-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-aspect-ratio:1/1){
-#ui .pk{--u:clamp(15px,min(4.1vw,2.1vh),19px)}
+#ui .pk{--u:clamp(14px,min(4.1vw,2.1vh),16px)}
 #ui .pk-panel{left:calc(var(--edge) + env(safe-area-inset-left));right:calc(var(--edge) + env(safe-area-inset-right));top:auto;bottom:calc(var(--edge) + var(--row) + env(safe-area-inset-bottom) + .9em);width:auto;max-width:34em;margin:0 auto;gap:.8em;transform:translateY(1.6em)}
 #ui .pk-say{align-self:center}#ui .pk-say.big::after{right:50%;top:-.36em;bottom:auto}
 #ui .pk-row{justify-content:center}

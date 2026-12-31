@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>相簿測試</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#ffa50a}#ui{position:fixed;inset:0;pointer-events:none;--edge:clamp(18px,2.5vw,44px)}#ui>*{pointer-events:auto}</style>
+<div id="ui"></div>
+<script type="module">
+// 測試頁：只有相簿。__fill(n) 放 n 張假明信片。?theme=
+import { createAlbum } from './album.js'
+import { drawPostcard, loadFonts } from './card.js'
+const q = new URLSearchParams(location.search), T = ['orchard', 'island', 'sunset'], M = ['海風很舒服，下次一起來。', '', '橘子好甜！', 'Wish you were here', '晚霞像檸檬汽水'], calls = (window.__calls = [])
+document.documentElement.dataset.theme = q.get('theme') ?? 'orchard'
+const album = createAlbum({ onOpen: () => calls.push('open'), onClose: () => calls.push('close') }), cv = document.createElement('canvas')
+window.__card = async (i, o = {}) => {
+  const p = document.createElement('canvas'); p.width = 1200; p.height = 800; const x = p.getContext('2d', { willReadFrequently: true }), g = x.createLinearGradient(0, 0, 900, 800); g.addColorStop(0, `hsl(${i * 47} 90% 62%)`); g.addColorStop(1, `hsl(${i * 47 + 70} 90% 45%)`); x.fillStyle = g; x.fillRect(0, 0, 1200, 800); x.fillStyle = `hsl(${i * 47 + 180} 95% 70%)`; x.beginPath(); x.arc(300 + (i * 173) % 600, 380, 190, 0, 7); x.fill()
+  const c = { id: `t${i}`, theme: T[i % 3], message: M[i % 5], date: `2026.12.${String((i % 28) + 1).padStart(2, '0')}`, ...o }; await loadFonts(c.message); drawPostcard(cv, { photo: p, crop: { x: 0, y: 0, w: 1, h: 1 }, ...c })
+  return { ...c, blob: await new Promise((ok) => cv.toBlob(ok, 'image/png')) }
+}
+window.__fill = async (n, from = 0) => { for (let i = from; i < from + n; i++) await album.add(await window.__card(i)) }
+window.__album = album; window.__ready = true
+</script></html>
