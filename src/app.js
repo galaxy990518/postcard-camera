@@ -66,6 +66,8 @@ export function start(opts = {}) {
   function up(ok = true) { if (stage === 'phone') return phone.up(ok); if (held === 'part') cam.release?.(); held = null }
   const at = (f) => (e) => f((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)
   const el = renderer.domElement
+  // 手指按久一點不要跳出「複製」選單；寫字的欄位和相簿照片照舊
+  if (matchMedia('(pointer: coarse)').matches) document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input[type=text],textarea,img')) e.preventDefault() })
   // 手機那面一次只認一根手指；相機要留給兩指推近
   let finger = null
   const other = (e) => stage === 'phone' && finger !== null && e.pointerId !== finger
