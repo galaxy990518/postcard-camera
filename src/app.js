@@ -108,6 +108,7 @@ export function start(opts = {}) {
       const tall = eye.aspect < 1
       home[0] = tall ? -0.12 : -0.2; home[1] = -0.2 + Math.sin(time * 1.1) * 0.05
       home[3] = base[0] + orbit.pitch + lean.x; home[4] = base[1] + orbit.yaw + lean.y; home[5] = base[2] * Math.cos(orbit.yaw); home[6] = tall ? 0.8 : 0.94
+      if (flow.mode !== 'home') hint.hide() // 不要蓋到取景和明信片的按鈕
       const near = dolly.update(dt)
       if (near > 0.001) {
         const s = home[6] * (1 + near * (tall ? 0.8 : 1.15)); home[6] = s
