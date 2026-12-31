@@ -29,6 +29,20 @@
   button,input{font:inherit;color:white;background:#1c304a;border:1px solid #496385;margin:4px;padding:6px 14px}
   button{cursor:pointer}button:hover{background:#315077}
   #live p{color:#bccde4;font-size:15px}
+
+  .apps section:last-child{grid-template-columns:repeat(4,1fr);gap:12px 32px;border:none;margin:0}
+  .apps section:last-child figure{padding:0;background:transparent;grid-template-rows:54px 456px}
+  .apps section:last-child figcaption{justify-self:start}
+  #live{margin:0 auto}
+  #live canvas:first-of-type{touch-action:none;cursor:pointer}
+  #live output{display:block;height:26px;color:#7ae4ff;font-size:14px}
+  @media(max-width:660px){
+    #live{padding:6px}
+    #live button,#live input{font:600 14px system-ui;padding:7px 8px;margin:2px}
+    #live canvas:first-of-type{max-width:min(90vw,40vh);margin:6px auto}
+    #live canvas+canvas{display:none}
+    #live p{font-size:12px;margin:2px}
+  }
 </style>
 <body>
 <script type="module">
@@ -52,7 +66,43 @@ const size = c => c.width / 6 + ' × ' + c.height / 6
 window.__screen = ui
 window.__info = () => ({ skin, main: size(ui.main), outer: size(ui.outer), state: ui.state })
 
-if (!q.has('live')) {
+if (!q.has('live') && !q.has('classic')) {
+  // 第十一輪交件，1600 × 1670。走實際按鍵路徑，畫面停在轉場結束之後。
+  const now = q.has('now') ? new Date(q.get('now')) : new Date(2001,11,31,10,28)
+  document.body.style.setProperty('--lit',{a:'#80ddff',b:'#ffab45',c:'#ff74b6'}[skin])
+  document.body.innerHTML = '<main class="apps"><header><b>LCD / '+skin.toUpperCase()+'</b><h1>'+models[skin]+'</h1><span>MAIN　'+size(ui.main)+'</span></header><section></section></main>'
+  const sheet=document.querySelector('section')
+  function snap(title, state, keys='', dt=.2) {
+    ui.setState(state,{now, photos:[]})
+    for (const key of keys.split(' ').filter(Boolean)) ui.key(key)
+    ui.update(dt)
+    const c=document.createElement('canvas')
+    c.width=ui.main.width
+    c.height=ui.main.height
+    c.style.width=c.width/2+'px'
+    c.style.imageRendering='auto'
+    c.getContext('2d',{willReadFrequently:true}).drawImage(ui.main,0,0)
+    const fig=document.createElement('figure')
+    fig.innerHTML='<figcaption><span>'+String(sheet.children.length+1).padStart(2,'0')+'</span>'+title+'</figcaption>'
+    fig.append(c)
+    sheet.append(fig)
+  }
+  snap('選單','menu','3')
+  snap('空相簿','album')
+  snap('收件匣','mail')
+  snap('讀信','mail','ok')
+  snap('電話','phone','2 0 0 1')
+  snap('撥號中','phone','call',.65)
+  snap('通話中','talk','',13)
+  snap('假裝來電','phone','ok')
+  snap('播放音樂','music','down ok',.43)
+  snap('月曆','calendar')
+  ui.setState('game')
+  ui.key('6')
+  for(let i=0;i<3;i++)ui.update(.28)
+  snap('貪食蛇','game','2',.28)
+  snap('設定','settings')
+} else if (!q.has('live')) {
   // 固定測試時刻，星期與整月排列仍由 UI 計算。1600 × 1390
   const now = q.has('now') ? new Date(q.get('now')) : new Date(2001, 11, 31, 10, 28)
   document.body.style.setProperty('--lit', { a: '#80ddff', b: '#ffab45', c: '#ff74b6' }[skin])
@@ -74,7 +124,7 @@ if (!q.has('live')) {
   for (current of Object.keys(states)) {
     show(current, { now, photos })
     if (current === 'menu') ui.key('right')
-    ui.update(({ boot: 1.6, talk: 87, call: .4 })[current] ?? 0)
+    ui.update(({ boot: 1.6, talk: 87, call: .4 })[current] ?? .2)
     snapshot(main, ui.main, '0' + (main.children.length + 1))
     if (['idle','boot','call','talk','off'].includes(current)) snapshot(outer, ui.outer, '外')
   }
@@ -97,10 +147,34 @@ if (!q.has('live')) {
     ui.outer.style.width = ui.outer.width / 2 + 'px'
   }
   buttons(models, id => { ui.setSkin(id); resize() })
-  buttons(states, s => show(s))
+  buttons({idle:'待機',menu:'選單',call:'來電',album:'相簿',empty:'空相簿'},s=>{
+    show(s==='empty'?'album':s,{ photos:s==='empty'?[]:photos })
+  })
   live.append(ui.main, ui.outer)
   resize()
   buttons({ softL:'左軟鍵', up:'↑', down:'↓', left:'←', right:'→', ok:'確定', call:'接聽', end:'掛斷', softR:'右軟鍵' }, ui.key)
+  buttons(Object.fromEntries(Array.from('1234567890',k=>[k,k])),ui.key)
+  const status=document.createElement('output')
+  live.append(status)
+  ui.onAction=name=>{
+    status.textContent={camera:'開啟相機',deco:'裝飾手機殼',photo:'選擇照片'}[name]
+    if (name==='photo') input.click()
+  }
+  ui.onSound=type=>{status.textContent='聲音事件　'+type}
+  let start
+  ui.main.onpointerdown=e=>{
+    if (!e.isPrimary) return
+    ui.main.setPointerCapture(e.pointerId)
+    start=e
+  }
+  ui.main.onpointerup=e=>{
+    if (start?.pointerId!==e.pointerId) return
+    const box=ui.main.getBoundingClientRect(), dx=e.clientX-start.clientX, dy=e.clientY-start.clientY
+    if(Math.hypot(dx,dy)>18) ui.swipe(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'))
+    else ui.tap((e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height)
+    start=null
+  }
+  ui.main.onpointercancel=()=>{start=null}
   const input = document.createElement('input')
   input.type = 'file'
   input.multiple = true
@@ -114,7 +188,7 @@ if (!q.has('live')) {
   live.append(input)
   live.insertAdjacentHTML('beforeend','<p>方向鍵移動或換照片，Enter 確定，Esc 返回。可選多張照片在本機預覽。</p>')
   addEventListener('keydown', e => {
-    const k = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', Enter:'ok', Escape:'end' }[e.key] || (/^[0-9]$/.test(e.key) ? e.key : null)
+    const k = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', Enter:'ok', Escape:'end',Backspace:'clr' }[e.key] || (/^[0-9*#]$/.test(e.key) ? e.key : null)
     if (k) { e.preventDefault(); ui.key(k) }
   })
   show(q.get('state') || 'idle', { photos })

@@ -73,12 +73,14 @@ export function createCharm(model, id, quality) {
   const prev = p.map(v => v.clone()), delta = new V(), local = new V(), down = new V()
   const axis = new THREE.Quaternion(), twist = new THREE.Quaternion(), matrix = new THREE.Matrix4()
   const inv = new THREE.Matrix4(), anchor = new V(), last = new V(), one = new V(1, 1, 1)
+  const rotation = new THREE.Quaternion(), prior = new THREE.Quaternion(), relative = new THREE.Quaternion()
+  const lag = new V()
   const plane = new THREE.Plane(), hand = new V(), target = new V(), offset = new V()
   let held = 0, first = true, carry = 0
 
   function simulate() {
     for (let i = 1; i <= end; i++) {
-      delta.subVectors(p[i], prev[i]).multiplyScalar(0.984).clampLength(0, 0.055)
+      delta.subVectors(p[i], prev[i]).multiplyScalar(0.987).clampLength(0, 0.055)
       prev[i].copy(p[i])
       p[i].add(delta).addScaledVector(down, 12 * STEP * STEP)
     }
@@ -104,16 +106,21 @@ export function createCharm(model, id, quality) {
     group.updateWorldMatrix(true, false)
     inv.copy(group.matrixWorld).invert()
     down.set(0, -1, 0).transformDirection(inv)
-    anchor.setFromMatrixPosition(group.matrixWorld)
+    group.matrixWorld.decompose(anchor, rotation, one)
+    one.set(1, 1, 1)
     if (!first && dt && !turning) {
-      delta.copy(last).applyMatrix4(inv).clampLength(0, 0.08)
+      // 手機轉向時，吊墜先留在原本的世界方向。限制跳幀帶來的單次位移。
+      relative.copy(rotation).invert().multiply(prior)
+      lag.copy(last).applyMatrix4(inv).clampLength(0, 0.1)
       for (let i = 1; i <= end; i++) {
-        p[i].addScaledVector(delta, i / end)
-        prev[i].addScaledVector(delta, i / end)
+        delta.copy(p[i]).applyQuaternion(relative).sub(p[i]).clampLength(0, 0.09).addScaledVector(lag, i / end)
+        p[i].add(delta)
+        prev[i].add(delta)
       }
     }
     first = false
     last.copy(anchor)
+    prior.copy(rotation)
     if (held) {
       const reach = held <= n ? held * PITCH : n * PITCH + EYE + 0.1
       target.copy(hand).add(offset).applyMatrix4(inv).clampLength(0, reach)
@@ -138,8 +145,8 @@ export function createCharm(model, id, quality) {
     update,
     kick(amount) {
       for (let i = 1; i <= end; i++) {
-        prev[i].x -= side * amount * i / end
-        prev[i].z -= amount * 0.65
+        prev[i].x -= side * Math.abs(amount) * i / end
+        prev[i].z -= amount * 0.85 * i / end
       }
     },
     hit(ray) {
@@ -149,7 +156,7 @@ export function createCharm(model, id, quality) {
         local.copy(p[i]).applyMatrix4(group.matrixWorld)
         const depth = delta.subVectors(local, ray.origin).dot(ray.direction)
         const d = ray.distanceToPoint(local) / scale
-        if (depth > 0 && d < (i === end ? 0.267 : 0.088) && (!best || d < best.d)) best = { index: i, distance: depth, d }
+        if (depth > 0 && d < (i === end ? 0.37 : 0.16) && (!best || d < best.d)) best = { index: i, distance: depth, d }
       }
       return best
     },

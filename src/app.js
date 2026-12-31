@@ -85,7 +85,7 @@ export function start(opts = {}) {
   addEventListener('resize', resize); resize()
 
   // 推近時把鏡頭移到畫面中間
-  const hint = createHint(matchMedia('(pointer: coarse)').matches ? '拖曳轉動・兩指推近・花和零件都可以點' : '拖曳轉動・滾輪推近・花和零件都可以點')
+  const hint = createHint(matchMedia('(pointer: coarse)').matches ? '拖曳轉動・兩指推近・鏡頭和零件都可以點' : '拖曳轉動・滾輪推近・鏡頭和零件都可以點')
   const dolly = createDolly(renderer.domElement, { active: () => stage === 'camera' && flow.mode === 'home', onUse: hint.hide })
   renderer.domElement.addEventListener('pointerdown', hint.hide)
   const focus = new THREE.Vector3(), turn = new THREE.Euler()
@@ -96,23 +96,27 @@ export function start(opts = {}) {
   }
 
   // 相機和手機兩面：切換時蓋一層淡色，底下換好再掀開
+  // 手機那面自己看流暢度：只調解析度，不重做模型（重做一次要凍住一兩秒）
+  const SHARP = matchMedia('(pointer: coarse)').matches ? { high: 1.6, mid: 1.25, low: 1 } : { high: 2, mid: 1.4, low: 1 }
+  const sharpen = (id) => { renderer.setPixelRatio(Math.min(devicePixelRatio, SHARP[id])); renderer.setSize(innerWidth, innerHeight); phone.resize() }
+  let phoneGovernor = null
   let look = null // 相機那面的色調和影子設定，切去手機前記下來，回來時還原
   const toggle = createSwitch((id) => showStage(id))
   async function showStage(id) {
     if (id === stage || switching || flow.mode !== 'home') return
     switching = true; if (id === 'phone') { flow.cancel(); look = { tone: renderer.toneMapping, shadow: renderer.shadowMap.enabled } }
-    const back = () => { if (look) { renderer.toneMapping = look.tone; renderer.shadowMap.enabled = look.shadow; renderer.shadowMap.needsUpdate = true } }
+    const back = () => { renderer.setPixelRatio(Math.min(devicePixelRatio, { high: 2, mid: 1.4, low: 1 }[level])); resize(); if (look) { renderer.toneMapping = look.tone; renderer.shadowMap.enabled = look.shadow; renderer.shadowMap.needsUpdate = true } }
     hint.hide(); toggle.busy(true); toggle.set(id); up(false); away(); governor?.rest(4)
     try {
       await toggle.veil(true)
       if (id === 'phone' && !phone) {
         const { createPhoneStage } = await import('./phone-stage.js')
-        phone = await createPhoneStage({ renderer, quality: level, photos: (n) => flow.photos(n), now: frozen === null ? undefined : new Date(2026, 11, 31, 10, 28), onBusy: (on) => { decorating = on } }); window.__phone = phone
+        phone = await createPhoneStage({ renderer, quality: level, photos: (n) => flow.photos(n), now: frozen === null ? undefined : new Date(2026, 11, 31, 10, 28), onBusy: (on) => { decorating = on }, onLeave: () => showStage('camera') }); window.__phone = phone
       }
-      if (id === 'phone') { phone.show(); phone.update(0); await renderer.compileAsync(phone.scene, phone.eye).catch(() => {}); phone.render() } else { phone.hide(); back() }
+      if (id === 'phone') { phone.show(); phone.update(0); if (phoneGovernor) sharpen(phoneGovernor.level); else phoneGovernor = createGovernor(sharpen, level); await renderer.compileAsync(phone.scene, phone.eye).catch(() => {}); phone.render() } else { phone.hide(); back() }
       stage = id
     } catch (e) { console.warn('手機沒載成功', e); toggle.set(stage); if (stage === 'camera') { phone?.hide(); back() } }
-    toggle.veil(false); toggle.busy(false); switching = false; governor?.rest(2)
+    toggle.veil(false); toggle.busy(false); switching = false; governor?.rest(2); phoneGovernor?.rest(2)
   }
 
   let last = 0, time = 0
@@ -170,7 +174,7 @@ export function start(opts = {}) {
     let warmed = false
     renderer.setAnimationLoop((ms) => {
       const gap = last ? ms - last : 16; last = ms; if (flow.covered) return // 相簿蓋住整面，不用畫
-      step(Math.min(0.05, gap / 1000)); draw(); governor.frame(gap); window.__ready = true
+      step(Math.min(0.05, gap / 1000)); draw(); (stage === 'phone' ? phoneGovernor : governor).frame(gap); window.__ready = true
       if (!warmed && time > 3.5 && stage === 'camera' && !switching) { warmed = true; world.warm?.() }
     })
   }

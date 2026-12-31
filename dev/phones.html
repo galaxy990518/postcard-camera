@@ -156,23 +156,52 @@ if (!frozen) {
     if (down || e.button !== 0) return
     if (keyboard) { phone.release(); keyboard = null }
     canvas.setPointerCapture(e.pointerId)
-    // 點蓋子會開闔，從蓋子起拖也能旋轉。其他零件在按下那一刻就反應。
-    const r = at(e), lid = phone.partAt(r) === 'lid'
-    down = { id: e.pointerId, x: e.clientX, y: e.clientY, start: target.clone(), lid, hit: !lid && phone.press(r) }
+    const r = at(e), spot = phone.screenAt(r)
+    const reach = (e.pointerType === 'touch' ? 26 : 5) * 2 * eye.position.z * Math.tan(eye.fov * Math.PI / 360) / (innerHeight * eye.zoom)
+    const kind = spot?.slot === 'main' ? 'screen' : phone.partAt(r) === 'lid' ? 'lid'
+      : phone.press(r, { reach }) ? 'part' : 'orbit'
+    down = { id: e.pointerId, x: e.clientX, y: e.clientY, start: target.clone(), kind, spot, speed: 0 }
     canvas.style.cursor = 'grabbing'
   }
   canvas.onpointermove = e => {
     if (!down) { canvas.style.cursor = phone.hover(at(e)) ? 'pointer' : 'grab'; return }
     if (e.pointerId !== down.id) return
     const x = e.clientX - down.x, y = e.clientY - down.y
-    if (down.hit) phone.drag(at(e), x / innerHeight, -y / innerHeight)
-    else if (!down.lid || Math.hypot(x, y) > 5) {
-      down.lid = false
+    if (down.kind === 'part') return phone.drag(at(e), x / innerHeight, -y / innerHeight)
+    if (down.kind === 'lid' || down.kind === 'screen') {
+      if (Math.hypot(x, y) <= 8) return
+      if (down.kind === 'screen' && ui.state !== 'idle') down.kind = 'swipe'
+      else if (Math.abs(y) > Math.abs(x)) {
+        down.kind = 'fold'
+        down.open = phone.openness
+        phone.fold.grab()
+      } else down.kind = 'orbit'
+    }
+    if (down.kind === 'fold') {
+      const k = clamp(down.open - y * 2.6 / innerHeight, 0, 1)
+      if (down.clock) down.speed = lerp(down.speed, (k - down.k) * 1000 / Math.max(8, e.timeStamp - down.clock), 0.5)
+      down.clock = e.timeStamp
+      down.k = k
+      phone.fold.move(k)
+    } else if (down.kind === 'swipe' && Math.hypot(x, y) > 28) {
+      ui.swipe?.(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up')
+      down.x = e.clientX
+      down.y = e.clientY
+    } else if (down.kind === 'orbit') {
       target.set(down.start.x + x * 0.009, clamp(down.start.y + y * 0.007, -1.3, 1.3))
     }
   }
-  canvas.onpointerup = e => { if (e.pointerId === down?.id && down.lid) phone.setOpen(!phone.opening) }
-  canvas.onlostpointercapture = () => { down = null; phone.release(); canvas.style.cursor = 'grab' }
+  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+    if (e.pointerId !== down?.id) return
+    if (e.type === 'pointerup') {
+      if (down.kind === 'lid') phone.setOpen(!phone.opening)
+      if (down.kind === 'screen') ui.tap?.(down.spot.u, down.spot.v)
+      if (down.kind === 'fold') phone.fold.release(e.timeStamp - down.clock < 90 ? down.speed : 0)
+    }
+    down = null
+    phone.release()
+    canvas.style.cursor = 'grab'
+  }
   const codes = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'ok', Escape: 'end', Backspace: 'clr', q: 'softL', e: 'softR', c: 'call' }
   addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || down) return

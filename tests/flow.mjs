@@ -80,6 +80,12 @@ async function phone(name) {
     await open(); const tone = await page.evaluate(() => window.__tone()); log(`${name}：手機打開了`)
     for (const id of ['a', 'b', 'c']) { await page.locator(`.ph-models input[value=${id}]`).check(); await page.waitForFunction((id) => window.__phone.phone.modelId === id, id); await step(0.8); assert.equal(await page.evaluate(() => window.__phone.phone.visibleId), id, '要換到選的那支') }
     log(`${name}：三支都換得過去`)
+    // 滑動開蓋：蓋子跟著手指，放開彈到底
+    const swipe = (from, to) => page.evaluate(([from, to]) => { window.__down(0, from); for (let i = 1; i <= 6; i++) window.__move(0, from + (to - from) * i / 6); window.__up() }, [from, to])
+    await swipe(0, 0.6); await step(1.5); assert.ok(await page.evaluate(() => window.__phone.phone.openness > 0.95), '往上滑要打開')
+    await swipe(0.5, -0.2); await step(1.5); assert.ok(await page.evaluate(() => window.__phone.phone.openness < 0.05), '往下滑要闔上')
+    assert.deepEqual(await page.evaluate(() => { const { ui } = window.__phone, out = []; ui.key('ok'); for (const [u, v] of [[0.8, 0.2], [0.2, 0.93]]) { ui.update(0.5); ui.tap(u, v); ui.update(0.5); out.push(ui.state) } ui.key('end'); ui.update(0.5); return out }), ['mail', 'letter'], '點螢幕要能打開信件')
+    log(`${name}：滑動開蓋、點螢幕正常`)
     const keys = await page.evaluate(() => { const { phone, ui } = window.__phone, seen = []; for (const k of ['ok', 'right', 'end', 'softR']) { phone.press(k); phone.release(); seen.push(ui.state) } phone.press('end'); phone.release(); return seen })
     assert.deepEqual(keys, ['menu', 'menu', 'idle', 'album'], '按鍵要能操作選單')
     const photo = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 200, 100); return c.toDataURL().split(',')[1] })

@@ -1,5 +1,5 @@
 // 圖示用 11×11 格手繪。# 深色，+ 副色，* 強調色，o 背光。
-export const items = ['拍照', '相簿', '明信片', '電話', '貼紙', '音樂', '行事曆', '遊戲', '設定']
+export const items = ['相機', '相簿', '信件', '電話', '最愛', '音樂', '月曆', '貪食蛇', '設定']
 const icons = [
   '...#####.../...#+++#.../###########/#ooooooo**#/#+oo###ooo#/#+o#+++#oo#/#+o#+o+#oo#/#+o#+++#oo#/#ooo###ooo#/###########/...........',
   '..#########/..#ooooooo#/#########o#/#ooooooo#o#/#o**oooo#o#/#o**oo+o#o#/#oooo+++#o#/#oo+o+++#o#/#o++++++###/#ooooooo#../#########..',
@@ -81,13 +81,15 @@ const wing = [
   '..#++**++#...', '..#++++o#....', '...#++o#.....', '....###......',
 ]
 const mini = ['..##.', '.#oo#', '#ooo#', 'o###.', '##o#.', '#oo#.', '.##..']
+const folds = [0, 1, 3, 1, 0, 0, 0, 0]
+export const miniFold = f => Math.floor(folds[f % 8] / 2)
 export function butterfly(p, cx, cy, t, f, little = false) {
   const rows = little ? mini : wing, s = little ? 1 : 2
-  const fold = [0, 1, 3, 1, 0, 0, 0, 0][f % 8]
+  const fold = little ? miniFold(f) : 2 + folds[f % 8]
   const colors = { '#': t.ink, o: t.bg, '+': t.blue, '*': t.hot }
   for (const side of [-1, 1]) {
     rows.forEach((row, j) => {
-      const width = row.length - (little ? Math.floor(fold / 2) : 2 + fold)
+      const width = row.length - fold
       for (let i = 0; i < width; i++) {
         const color = colors[row[Math.round(i * (row.length - 1) / (width - 1))]]
         if (color) p.rect(cx + side * (i + 1) * s, cy + (j - (little ? 3 : 8)) * s, s, s, color)

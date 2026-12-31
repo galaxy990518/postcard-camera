@@ -1,5 +1,6 @@
 import { butterfly, globe, icon, items, ring, sparkle } from './art.js'
 import { threshold } from './photo.js'
+import { drawApp } from './apps.js'
 
 export const skins = {
   a: { id: 'a', main: [120, 152], outer: [76, 58], bg: '#b7edff', ink: '#082968', mid: '#082968', hot: '#082968', back: '#9be5ff', dark: '#06235b' },
@@ -129,14 +130,15 @@ function album(p, t, photo, index, count) {
     }
   } else {
     icon(p, 1, w / 2, h / 2 - 15, t, 3)
-    p.label('沒有照片', w / 2, h / 2 + 9, t.ink)
+    p.label('還沒有照片', w / 2, h / 2 + 9, t.ink)
   }
-  soft(p, t, photo ? '桌布' : '', '返回')
+  soft(p, t, photo ? '桌布' : '新增', '返回')
 }
 
-function phone(p, t, name, talk, since, f) {
+function phone(p, t, name, state, since, f) {
+  const talk = state === 'talk', dial = state === 'dial'
   const { w, h } = p, cx = w / 2, cy = (h - 46) / 2
-  const shake = !talk && f % 10 < 6 ? (f % 2 ? -2 : 2) : 0
+  const shake = state === 'call' && f % 10 < 6 ? (f % 2 ? -2 : 2) : 0
   ring(p, cx, cy, 22, t.mid)
   ring(p, cx, cy, talk ? 25 : 24 + (f % 6), t.hot, true, f)
   icon(p, 3, cx + shake, cy, t, 3)
@@ -149,9 +151,9 @@ function phone(p, t, name, talk, since, f) {
     }
     soft(p, t, '', '掛斷')
   } else {
-    p.label('來電中', cx, h - 40, t.ink)
+    p.label(dial ? '撥號中' : '來電中', cx, h - 40, t.ink)
     for (const k of [-1, 1]) for (let j = 0; j <= (f >> 1) % 3; j++) p.rect(cx + k * (29 + j * 5) - 1, h - 33, 3, 3, t.hot)
-    soft(p, t, '接聽', '掛斷')
+    soft(p, t, dial ? '接通' : '接聽', '掛斷')
   }
 }
 
@@ -191,8 +193,9 @@ export function drawMain(p, t, info, d, f, photo) {
   switch (state) {
     case 'menu': return menu(p, t, info.pick)
     case 'album': return album(p, t, photo, info.index, info.photos.length)
-    case 'call': case 'talk': return phone(p, t, info.name, state === 'talk', since, f)
-    default: idle(p, t, d, f, photo)
+    case 'call': case 'talk': case 'dial': return phone(p, t, info.outgoing ? info.number : info.name, state, since, f)
+    case 'idle': return idle(p, t, d, f, photo)
+    default: soft(p,t,...drawApp(p,t,info,d,f))
   }
 }
 
@@ -218,6 +221,9 @@ export function drawOuter(p, t, info, d, f) {
       rect(x, y - j - 1, 1, j * 2 + 3, ink)
     }
     label(info.name, cx, h - 17, ink)
+  } else if (state === 'dial') {
+    text(info.number, cx, 16, ink)
+    label('撥號中', cx, h - 18, ink)
   } else if (state === 'talk') {
     text(timer(since), cx, id === 'a' ? 19 : 14, ink, 2)
     label('通話中', cx, h - 17, ink)

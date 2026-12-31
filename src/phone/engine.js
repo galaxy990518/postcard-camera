@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { createCharm } from './engine/charm.js'
 import { createWarmup, idle } from './engine/warmup.js'
 import { createControls, createHinge } from './engine/controls.js'
+import { createTargets } from './engine/targets.js'
 
 const MODELS = ['a', 'b', 'c'], LEVELS = ['high', 'mid', 'low']
 const EXIT = 0.21, ENTER = 0.32
@@ -9,7 +10,7 @@ const EXIT = 0.21, ENTER = 0.32
 // 三個根節點一直保留。group 掛在旋轉架，lights、backdrop 直接掛在場景。
 // createPhone 同步回傳，第一次繪製前 await phone.ready。之後 await setModel(id)
 // 會等到新機準備好，轉場由 update(dt) 推進。畫布貼圖由引擎管理，外來 Texture 由呼叫方管理。
-export function createPhone({ renderer, model = 'c', quality = 'high', box = false, toneFor, active = () => true }) {
+export function createPhone({ renderer, model = 'c', quality = 'high', box = false, toneFor, active = () => true, calm = () => true, preload = true }) {
   const group = new THREE.Group(), lights = new THREE.Group(), backdrop = new THREE.Group()
   const hinge = createHinge(), cache = new Map()
   const warmup = renderer?.compileAsync && !box ? createWarmup(renderer, toneFor, () => previous ?? current) : null
@@ -56,13 +57,14 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     epoch++
     for (const unit of cache.values()) {
       detach(unit)
+      unit.controls.dispose()
       unit.charm.dispose()
       const { model, maps } = unit
       for (const slot in maps) model.screens[slot].material.map = maps[slot]
       model.dispose()
     }
     cache.clear()
-    previous = current = null
+    previous = current = lastUnit = lastHit = null
     elapsed = Infinity
     preloaded = false
   }
@@ -78,10 +80,11 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     const model = createModel({ renderer, quality, id })
     const root = new THREE.Group()
     root.add(model.group)
-    const controls = createControls(model, extension, id === 'b' ? 0.057 : 0.09)
+    const controls = createControls(model, extension, id)
+    const targets = createTargets(model)
     const charm = createCharm(model, id, quality)
     const maps = { main: model.screens.main.material.map, outer: model.screens.outer.material.map }
-    const unit = { id, model, root, createModel, controls, charm, maps, extension }
+    const unit = { id, model, root, createModel, controls, targets, charm, maps, extension }
     cache.set(id, unit)
     for (const slot in textures) if (textures[slot]) paint(slot, textures[slot].texture, unit)
     model.pose(hinge.openness)
@@ -92,7 +95,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
   // 閒置載入和手動換機共用同一份模型和編譯工作。切畫質後過期的工作不再碰場景。
   async function quiet(id, version) {
     await idle()
-    while (version === epoch && (!active() || wanted !== id && elapsed !== Infinity)) { // 手機那一面沒開著時先不預載
+    while (version === epoch && (!active() || wanted !== id && (elapsed !== Infinity || !calm()))) { // 手機那一面沒開著時先不預載
       await new Promise(resolve => setTimeout(resolve, 80))
     }
   }
@@ -119,7 +122,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     if (!warmup) return
     const version = epoch
     warmup.afterDisplay(unit.model.screens.outer.mesh, async () => {
-      if (quality === 'low') return
+      if (quality === 'low' || !preload) return
       for (const id of MODELS) {
         if (version !== epoch) return
         if (id === unit.id) continue
@@ -186,13 +189,35 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     if (!k) elapsed = Infinity
   }
 
-  function pick(ray) {
-    if (!current || previous || !ray) return null
+  // 同一幀的 partAt → press 共用命中結果，鍵縫才要再算一次距離。
+  const lastRay = new THREE.Ray()
+  let lastUnit, lastHit
+  function direct(ray) {
+    if (lastUnit === current && lastRay.equals(ray)) return lastHit
     group.updateWorldMatrix(true, true)
-    const hit = current.controls.pick(ray), charm = current.charm.hit(ray)
-    if (charm && (!hit || charm.distance < hit.distance)) return { name: 'charm', index: charm.index }
-    if (!hit || hit.name === 'base' || hit.name === 'screen') return null
-    return hit
+    lastRay.copy(ray)
+    lastUnit = current
+    const hit = current.targets.pick(ray), charm = current.charm.hit(ray)
+    lastHit = charm && (!hit || charm.distance < hit.distance)
+      ? { name: 'charm', index: charm.index } : hit
+    return lastHit
+  }
+
+  function pick(ray, reach = 0) {
+    if (!current || previous || !ray) return null
+    const hit = direct(ray)
+    if (hit?.name === 'screen') return hinge.openness < 0.5 ? { name: 'lid' } : null
+    if (hit && hit.name !== 'base') return hit
+    if (reach > 0 && hinge.openness >= 0.75) {
+      const name = current.targets.nearestKey(ray, reach)
+      if (name) return { name }
+    }
+    return null
+  }
+
+  function notifyOpen(open) {
+    current?.charm.kick(open ? 0.025 : -0.019)
+    api.onOpen?.(open)
   }
 
   const api = {
@@ -211,13 +236,24 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     setOpenness(k) { hinge.pose(k) }, // 定格測試用
     setOpen(yes) {
       if (disposed || !hinge.setOpen(yes)) return
-      current?.charm.kick(yes ? 0.021 : -0.01)
-      api.onOpen?.(!!yes)
+      notifyOpen(!!yes)
     },
-    press(ray) {
+    fold: {
+      grab: hinge.grab,
+      move: hinge.move,
+      // speed 是每秒走過幾次完整行程，往打開的方向為正。
+      release(speed) {
+        const open = hinge.release(speed)
+        if (open !== undefined) notifyOpen(open)
+      },
+    },
+    screenAt(ray) {
+      return current && !previous && ray ? current.targets.screenAt(ray, hinge.openness) : null
+    },
+    press(ray, { reach = 0 } = {}) {
       if (!current) return false
       // 實體鍵盤也走同一套按壓動畫和 onKey。
-      const hit = typeof ray === 'string' ? { name: 'key:' + ray } : pick(ray)
+      const hit = typeof ray === 'string' ? { name: 'key:' + ray } : pick(ray, reach)
       if (!hit) return false
       const { name } = hit
       if (name === 'charm') current.charm.grab(hit.index, ray)
@@ -233,7 +269,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
       if (ray) current?.charm.pull(ray)
       current?.controls.drag(ray, dx, dy)
     },
-    release() { current?.controls.release(); current?.charm.release() },
+    release() { api.fold.release(0); current?.controls.release(); current?.charm.release() },
     hover(ray) { return !!pick(ray) },
     partAt(ray) { return pick(ray)?.name },
     setScreen(value) { setTexture('main', value) },
@@ -252,6 +288,7 @@ export function createPhone({ renderer, model = 'c', quality = 'high', box = fal
     },
     update(dt, now = time + dt) {
       if (disposed) return
+      lastUnit = null
       time = now
       if (elapsed !== Infinity) transition(dt)
       hinge.update(Math.min(dt, 1), current?.charm)

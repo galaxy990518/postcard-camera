@@ -17,7 +17,10 @@ export function dither(image, width, height, cover, t) {
   g.fillRect(0, 0, w, h)
   g.imageSmoothingQuality = 'high'
   g.drawImage(image, (w - iw * ratio) / 2, (h - ih * ratio) / 2, iw * ratio, ih * ratio)
-  const data = g.getImageData(0, 0, w, h).data
+  const pixels = g.getImageData(0, 0, w, h), data = pixels.data
+  const rgb = hex => [1,3,5].map(i => parseInt(hex.slice(i,i+2),16))
+  const ink = rgb(t.ink), bg = rgb(t.bg), hot = rgb(t.hot), mid = rgb(t.mid)
+  const coolRamp = [ink,ink,t.blue && rgb(t.blue),bg], warmRamp = [ink,hot,mid,bg]
   const lum = new Uint8Array(w * h)
   const hist = new Uint32Array(256)
   for (let i = 0; i < lum.length; i++) {
@@ -40,18 +43,20 @@ export function dither(image, width, height, cover, t) {
     const mix = threshold(x, y)
     const red = data[i * 4], green = data[i * 4 + 1], blue = data[i * 4 + 2]
     let color
-    if (t.id === 'a') color = v > mix ? t.bg : t.ink
+    if (t.id === 'a') color = v > mix ? bg : ink
     if (t.id === 'b') {
-      const mid = red > (green + blue) / 2 + 12 ? t.hot : t.mid
-      color = v < .55 ? (v / .55 > mix ? mid : t.ink) : ((v - .55) / .45 > mix ? t.bg : mid)
+      const tint = red > (green + blue) / 2 + 12 ? hot : mid
+      color = v < .55 ? (v / .55 > mix ? tint : ink) : ((v - .55) / .45 > mix ? bg : tint)
     }
     if (t.id === 'c') {
       const cool = (blue + green) / 2 > red + 12
-      const ramp = cool ? [t.ink, t.ink, t.blue, t.bg] : [t.ink, t.hot, t.pink, t.bg]
+      const ramp = cool ? coolRamp : warmRamp
       color = ramp[Math.floor(v * 3 + mix)]
     }
-    g.fillStyle = color
-    g.fillRect(x, y, 1, 1)
+    data[i*4] = color[0]
+    data[i*4+1] = color[1]
+    data[i*4+2] = color[2]
   }
+  g.putImageData(pixels,0,0)
   return g.canvas
 }

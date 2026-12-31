@@ -1,38 +1,30 @@
 import * as THREE from 'three'
+import { createKeyLight } from './key-light.js'
 
 const { clamp } = THREE.MathUtils
+const PRESS_TIME = 0.03
 
 // 同一個十字盤只記一份原點。按鍵、側鍵和天線的軸都是零件自身座標。
-export function createControls(model, extension, tiltAngle) {
-  const parts = [], switches = new Map(), caster = new THREE.Raycaster()
-  model.group.traverse(o => { if (o.isMesh && o.userData.part) parts.push(o) })
+export function createControls(model, extension, id) {
+  const switches = new Map(), tiltAngle = id === 'b' ? 0.057 : 0.09
   const { keys, antenna, button } = model
   for (const { object } of [...Object.values(keys), button]) {
     if (!switches.has(object)) switches.set(object, {
-      position: object.position.clone(), rotation: object.quaternion.clone(), depth: 0, speed: 0, hold: 0,
+      position: object.position.clone(), rotation: object.quaternion.clone(), age: 0, released: 0,
     })
   }
   let pressed = null, pull = null
   const origin = antenna.object.position.clone(), axis = new THREE.Vector3(), point = new THREE.Vector3()
-  const plane = new THREE.Plane(), local = new THREE.Vector3()
-  function pick(ray) {
-    caster.ray.copy(ray)
-    const [hit] = caster.intersectObjects(parts, false)
-    if (!hit) return null
-    let name = hit.object.userData.part
-    if (name === 'key:nav') {
-      const { x, y } = keys.up.object.worldToLocal(local.copy(hit.point))
-      name = Math.abs(x) > Math.abs(y) ? (x > 0 ? 'key:right' : 'key:left') : (y > 0 ? 'key:up' : 'key:down')
-    }
-    return { name, distance: hit.distance, point: hit.point }
-  }
+  const plane = new THREE.Plane()
+  const dispose = createKeyLight(id, switches)
 
   function push(name) {
     const key = name === 'button' ? button : keys[name]
     if (!key?.object) return false
     pressed = switches.get(key.object)
     pressed.key = key
-    pressed.hold = 0.065 // 快點一下，即使在兩幀之間放開也壓得到底
+    pressed.age = pressed.released = 0
+    pressed.pulse.value = 1
     return true
   }
 
@@ -40,23 +32,18 @@ export function createControls(model, extension, tiltAngle) {
     const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps
     for (const [object, s] of switches) {
       if (!s.key) continue
-      for (let i = 0; i < steps; i++) {
-        const down = s === pressed || s.hold > 0
-        s.hold -= h
-        s.speed += (Number(down) - s.depth) * 1650 * h
-        s.speed *= Math.exp(-(down ? 50 : 26) * h)
-        s.depth += s.speed * h
-      }
+      // 30 ms 壓到底。即使掉幀或在兩幀之間點放，也畫得到最低點。
+      s.age = s.age < PRESS_TIME ? Math.min(PRESS_TIME, s.age + dt) : s.age + dt
+      if (s !== pressed) s.released = Math.min(s.released + dt, Math.max(0, s.age - 0.067))
+      s.pulse.value = 1 - THREE.MathUtils.smoothstep(s.age, 0.018, 0.17)
       object.position.copy(s.position)
       object.quaternion.copy(s.rotation)
-      if (s !== pressed && s.hold <= 0 && Math.abs(s.depth) + Math.abs(s.speed) < 0.001) {
-        s.key = null
-        s.speed = s.depth = 0
-        continue
-      }
-      const k = clamp(s.depth, -0.2, 1.05)
+      if (s.released >= 0.18) { s.key = null; continue }
+      const k = s.released > 0
+        ? Math.exp(-26 * s.released) * Math.cos(34 * s.released)
+        : 1 - 0.82 * (1 - Math.min(1, s.age / PRESS_TIME)) ** 2
       if (s.key === button) object.translateOnAxis(button.axis, k * button.travel)
-      else object.translateZ(-k * s.key.travel)
+      else object.translateZ(-k * s.key.travel * (s.key.tilt || s.key === keys.ok ? 1 : 1.18))
       if (s.key.tilt) {
         const [x, y] = s.key.tilt
         object.rotateX(-y * tiltAngle * k)
@@ -73,7 +60,7 @@ export function createControls(model, extension, tiltAngle) {
   }
 
   return {
-    pick, push, update,
+    push, update, dispose,
     grab(ray, start) {
       // 投影到按下時的視平面，轉過手機後仍能沿實際天線方向拉。
       plane.setFromNormalAndCoplanarPoint(ray.direction, start)
@@ -100,11 +87,31 @@ export function createControls(model, extension, tiltAngle) {
 
 // 舊版的起步速度、加速度和兩次碰撞。反向時先煞住，避免帶著原速度穿過另一端。
 export function createHinge() {
-  let k = 0, v = 0, bounces = 0, goal = 0, still = false
+  let k = 0, v = 0, bounces = 0, goal = 0, still = false, held = false
   return {
     get openness() { return k },
     get opening() { return !!goal },
+    grab() {
+      held = true
+      v = bounces = 0
+    },
+    move(value) {
+      if (held && Number.isFinite(value)) k = clamp(value, 0, 1)
+    },
+    release(speed = 0) {
+      if (!held) return
+      held = false
+      const rate = Number.isFinite(speed) ? clamp(speed, -5, 5) : 0
+      // 估計放手後 130 ms 的位置，輕拖看位置、快撥看方向。
+      const open = k + rate * 0.13 >= 0.5
+      goal = Number(open)
+      still = false
+      const dir = open ? 1 : -1
+      v = dir * Math.max(2.2, dir * rate)
+      return open
+    },
     pose(value) {
+      held = false
       k = clamp(value, 0, 1)
       goal = Number(k >= 0.5)
       still = k !== goal
@@ -112,7 +119,8 @@ export function createHinge() {
     },
     setOpen(yes) {
       const next = Number(!!yes)
-      if (!still && next === goal) return false
+      if (!held && !still && next === goal) return false
+      held = false
       still = false
       goal = next
       bounces = 0
@@ -120,7 +128,7 @@ export function createHinge() {
       return true
     },
     update(dt, charm) {
-      if (still || (k === goal && !v)) return
+      if (held || still || (k === goal && !v)) return
       const steps = Math.ceil(dt * 240), dir = goal ? 1 : -1
       for (let i = 0; i < steps; i++) {
         v += dir * (bounces ? 30 : 26) * dt / steps

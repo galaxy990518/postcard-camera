@@ -33,9 +33,9 @@ export function createSwitch(onChange) {
 @media(max-aspect-ratio:1/1){.sw{left:calc(clamp(18px,2.5vw,44px) + env(safe-area-inset-left));transform:none}}@media(max-width:350px){.sw button{padding:0 .7em;font-size:14px}}
 @media(min-aspect-ratio:1/1){.sw{top:auto;bottom:calc(clamp(18px,2.5vw,44px) + env(safe-area-inset-bottom))}}
 .sw.away{opacity:0;visibility:hidden}.sw.busy{cursor:progress}.sw.busy button{pointer-events:none}
-.sw-veil{position:fixed;inset:0;z-index:2;background:#f3eef8;opacity:0;pointer-events:none;transition:opacity .22s}.sw-veil.on{opacity:1}
+.sw-veil{position:fixed;inset:0;z-index:2;background:#f3eef8;opacity:0;pointer-events:none;transition:opacity .22s}.sw-veil.on{opacity:1}.sw-veil p{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;display:flex;align-items:center;gap:.6em;color:#1d1640;font:600 16px/1 'LXGW WenKai TC','PingFang TC','Microsoft JhengHei',sans-serif;opacity:0;transition:opacity .2s}.sw-veil.on p{opacity:1;transition-delay:.35s}.sw-veil i{width:20px;height:20px;border-radius:50%;border:3px solid rgb(29 22 64/.2);border-top-color:#d3146f;animation:sw-spin .8s linear infinite}@keyframes sw-spin{to{transform:rotate(1turn)}}
 html[data-stage=phone] #ui{display:none}`
-  const veil = document.createElement('div'); veil.className = 'sw-veil'
+  const veil = document.createElement('div'); veil.className = 'sw-veil'; veil.innerHTML = '<p role="status"><i></i>準備中</p>'
   const buttons = [['camera', '相機'], ['phone', '手機']].map(([id, name]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.setAttribute('aria-pressed', id === 'camera'); b.onclick = () => onChange(id); root.append(b); return [id, b] })
   document.head.append(style); document.body.append(veil, root)
   return { set(id) { document.documentElement.dataset.stage = id; buttons.forEach(([k, b]) => b.setAttribute('aria-pressed', k === id)) }, away(v) { if (root.inert === v) return; root.classList.toggle('away', v); root.inert = v }, busy(v) { root.classList.toggle('busy', v) }, veil(v) { veil.classList.toggle('on', v); return new Promise((ok) => setTimeout(ok, 230)) } }
